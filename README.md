@@ -299,4 +299,4 @@ MIT. See [LICENSE](LICENSE).
  
 
 ## Citation
-> Bukhtoyarov, M. (2025). OASIOS Observatory: Open Artificial Superintelligence Ontologies and Scenarios Observatory Project. GitHub: [https://github.com/oasios-observatory/oasios-observatory](https://github.com/oasios-observatory/oasios-observatory) 
+> Bukhtoyarov, M., Bukhtoyarova, A. (2026). OASIOS Observatory: Open Artificial Superintelligence Ontologies and Scenarios Observatory Project. GitHub: [https://github.com/oasios-observatory/oasios-observatory](https://github.com/oasios-observatory/oasios-observatory) 
