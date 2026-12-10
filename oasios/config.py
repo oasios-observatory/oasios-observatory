@@ -20,7 +20,7 @@ TRACKER_DB_PATH = ROOT / "data" / "asi_precursors.db"
 # --- Configuration for Ollama & Storage ---
 class Settings(BaseSettings):
     ollama_timeout: int = 300
-    ollama_preferred_model: str = "qwen3:4b"
+    ollama_preferred_model: str = "gemma3:4b"
     db_path: Path = ROOT / "data" / "asi_scenarios.db"
     schema_path: Path = ROOT / "schemas" / "asi_scenario_schema.json"
     log_level: str = "INFO"

@@ -100,49 +100,48 @@ def load_scenarios() -> pd.DataFrame:
     scenarios = []
     for r in rows:
         try:
-            data = json.loads(r["scenario_json"])
-            prob = (
-                data.get("quantitative_assessment", {})
-                .get("probability", {})
-                .get("emergence_probability", 0.04)
-            )
-            trend = (
-                data.get("quantitative_assessment", {})
-                .get("probability", {})
-                .get("trend", "stable")
-            )
-            title = data.get("title", r["title"] or "Untitled Scenario")
-            narrative = _strip_ansi(
-                data.get("scenario_content", {}).get("narrative", "")
-            )[:1200].strip()
-            origin = (
-                data.get("origin", {}).get("initial_origin", "unknown").capitalize()
-            )
-            autonomy = str(
-                data.get("core_capabilities", {}).get("autonomy_degree", "unknown")
-            ).capitalize()
-            risk = int(
-                data.get("quantitative_assessment", {})
-                .get("risk_assessment", {})
-                .get("existential", {})
-                .get("score", 0)
-            )
-            scenarios.append(
-                {
-                    "id": r["id"],
-                    "title": title,
-                    "method": r["generation_method"],
-                    "created_at": r["created_at"],
-                    "probability": float(prob),
-                    "trend": trend,
-                    "narrative": narrative or "No narrative.",
-                    "origin": origin,
-                    "autonomy": autonomy,
-                    "risk": risk,
-                }
-            )
+            data = json.loads(r["scenario_json"] or "{}")
+            if not isinstance(data, dict):
+                data = {}
         except Exception:
-            continue
+            data = {}
+
+        qa = data.get("quantitative_assessment") or {}
+        prob_block = qa.get("probability") or {}
+        raw_prob = prob_block.get("emergence_probability")
+        try:
+            prob = float(raw_prob) if raw_prob is not None else 0.04
+        except (TypeError, ValueError):
+            prob = 0.04
+
+        trend = str(prob_block.get("trend") or "stable").lower()
+        title = str(data.get("title") or r["title"] or "Untitled Scenario")
+        content = data.get("scenario_content") or {}
+        narrative = _strip_ansi(str(content.get("narrative") or ""))[:1200].strip()
+        origin_block = data.get("origin") or {}
+        origin = str(origin_block.get("initial_origin") or "unknown").capitalize()
+        caps = data.get("core_capabilities") or {}
+        autonomy = str(caps.get("autonomy_degree") or "unknown").capitalize()
+        risk_block = (qa.get("risk_assessment") or {}).get("existential") or {}
+        try:
+            risk = int(risk_block.get("score") or 0)
+        except (TypeError, ValueError):
+            risk = 0
+
+        scenarios.append(
+            {
+                "id": r["id"],
+                "title": title,
+                "method": r["generation_method"] or "unknown",
+                "created_at": r["created_at"] or "",
+                "probability": prob,
+                "trend": trend,
+                "narrative": narrative or "No narrative.",
+                "origin": origin,
+                "autonomy": autonomy,
+                "risk": risk,
+            }
+        )
     return pd.DataFrame(scenarios)
 
 
@@ -213,13 +212,25 @@ with tab_explore:
             "No scenarios found yet. Use the **Generators & Evolution** tab to generate scenarios."
         )
     else:
-        df_sorted = df.sort_values("probability", ascending=False).reset_index(
-            drop=True
-        )
-
         st.sidebar.header("Scenario Filters")
+        sort_by = st.sidebar.selectbox(
+            "Sort By",
+            options=["Newest First", "Highest Probability", "Highest X-Risk"],
+            index=0,
+        )
+        if sort_by == "Newest First":
+            df_sorted = df.sort_values("created_at", ascending=False).reset_index(
+                drop=True
+            )
+        elif sort_by == "Highest X-Risk":
+            df_sorted = df.sort_values("risk", ascending=False).reset_index(drop=True)
+        else:
+            df_sorted = df.sort_values("probability", ascending=False).reset_index(
+                drop=True
+            )
+
         search_q = st.sidebar.text_input("Search title or narrative", "")
-        min_prob = st.sidebar.slider("Min Probability", 0.0, 1.0, 0.01, 0.01)
+        min_prob = st.sidebar.slider("Min Probability", 0.0, 1.0, 0.0, 0.01)
         method_opts = sorted(df_sorted["method"].unique())
         method_filter = st.sidebar.multiselect(
             "Generation Method", options=method_opts, default=method_opts
@@ -234,6 +245,7 @@ with tab_explore:
             options=trend_opts,
             default=trend_opts,
         )
+        max_shown = st.sidebar.slider("Max Scenarios Shown", 10, 200, 50, 10)
 
         filtered = df_sorted[
             (df_sorted["probability"] >= min_prob)
@@ -248,16 +260,24 @@ with tab_explore:
                 | filtered["narrative"].str.lower().str.contains(q, na=False)
             ]
 
+        trend_styles = {
+            "increasing": ("Increasing", "#ff4757"),
+            "rising": ("Rising", "#ff6b6b"),
+            "decreasing": ("Decreasing", "#2ed573"),
+            "undetermined": ("Undetermined", "#ffa502"),
+            "stable": ("Stable", "#636e72"),
+        }
+
         col1, col2 = st.columns([2.2, 1])
         with col1:
-            st.subheader(f"Scenarios — {len(filtered)} shown (of {len(df_sorted)})")
-            for _, row in filtered.head(30).iterrows():
-                if row["trend"] == "increasing":
-                    badge, color = "Increasing", "#ff4757"
-                elif row["trend"] == "decreasing":
-                    badge, color = "Decreasing", "#2ed573"
-                else:
-                    badge, color = "Stable", "#636e72"
+            shown_df = filtered.head(max_shown)
+            st.subheader(
+                f"Scenarios — {len(shown_df)} shown ({len(filtered)} matching of {len(df_sorted)} total)"
+            )
+            for _, row in shown_df.iterrows():
+                badge, color = trend_styles.get(
+                    row["trend"], (row["trend"].capitalize(), "#636e72")
+                )
 
                 st.markdown(
                     f"### {row['title']}\n"
@@ -294,31 +314,35 @@ with tab_explore:
             st.info(
                 "Install `scikit-learn` and `plotly` to enable the semantic similarity map."
             )
-        elif len(df_sorted) < 2:
-            st.info("Need at least 2 scenarios to render the semantic similarity map.")
+        elif len(filtered) < 2:
+            st.info(
+                "Need at least 2 matching scenarios to render the semantic similarity map."
+            )
         else:
 
             @st.cache_data(ttl=300)
-            def compute_clustering(texts: list[str]) -> pd.DataFrame:
+            def compute_coords(texts: list[str]) -> tuple[list[float], list[float]]:
                 vectorizer = TfidfVectorizer(
                     stop_words="english", max_features=5000, ngram_range=(1, 2)
                 )
                 X = vectorizer.fit_transform(texts)
                 pca = PCA(n_components=2, random_state=42)
                 coords = pca.fit_transform(X.toarray())
-                return pd.DataFrame(
-                    {
-                        "x": coords[:, 0],
-                        "y": coords[:, 1],
-                        "title": df_sorted["title"],
-                        "probability": df_sorted["probability"],
-                        "trend": df_sorted["trend"],
-                        "origin": df_sorted["origin"],
-                        "risk": df_sorted["risk"],
-                    }
-                )
+                return coords[:, 0].tolist(), coords[:, 1].tolist()
 
-            cluster_df = compute_clustering(df_sorted["narrative"].fillna("").tolist())
+            xs, ys = compute_coords(filtered["narrative"].fillna("").tolist())
+            cluster_df = pd.DataFrame(
+                {
+                    "x": xs,
+                    "y": ys,
+                    "title": filtered["title"].tolist(),
+                    "method": filtered["method"].tolist(),
+                    "probability": filtered["probability"].tolist(),
+                    "trend": filtered["trend"].tolist(),
+                    "origin": filtered["origin"].tolist(),
+                    "risk": filtered["risk"].tolist(),
+                }
+            )
             fig = px.scatter(
                 cluster_df,
                 x="x",
@@ -327,6 +351,7 @@ with tab_explore:
                 color="trend",
                 hover_name="title",
                 hover_data={
+                    "method": True,
                     "origin": True,
                     "probability": ":.1%",
                     "risk": True,
@@ -335,7 +360,9 @@ with tab_explore:
                 },
                 color_discrete_map={
                     "increasing": "#ff4757",
+                    "rising": "#ff6b6b",
                     "stable": "#8c8c8c",
+                    "undetermined": "#ffa502",
                     "decreasing": "#2ed573",
                 },
                 title="ASI Scenario Space<br><sup>Size = Probability • Color = Trend</sup>",

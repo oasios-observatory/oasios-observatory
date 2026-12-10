@@ -32,6 +32,7 @@ import logging
 import math
 import os
 import re
+import requests
 import signal
 import subprocess
 import threading
@@ -899,6 +900,40 @@ def _join_reader_threads(
 # =============================================================
 
 
+def _ollama_http_generate(
+    prompt: str,
+    model: str,
+    timeout: float,
+) -> tuple[bool, str, str] | None:
+    """Try Ollama HTTP /api/generate with think=False; return None on connection error."""
+    host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").strip()
+    if not host.startswith(("http://", "https://")):
+        host = f"http://{host}"
+    url = f"{host.rstrip('/')}/api/generate"
+    payload: dict[str, Any] = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        "think": False,
+    }
+    try:
+        resp = requests.post(url, json=payload, timeout=float(timeout))
+        if resp.status_code == 404:
+            return False, f"Model '{model}' not found on Ollama.", model
+        resp.raise_for_status()
+        data = resp.json()
+        text_out = (data.get("response") or "").strip()
+        if not text_out:
+            return False, f"Model '{model}' returned an empty response.", model
+        return True, text_out, model
+    except requests.ConnectionError:
+        return None
+    except requests.Timeout:
+        return False, f"Model '{model}' timed out after {timeout}s.", model
+    except Exception as exc:
+        return False, f"Ollama HTTP error for '{model}': {exc}", model
+
+
 def generate(
     prompt: str,
     model: str,
@@ -951,6 +986,14 @@ def generate(
     buffer_lock = threading.Lock()
 
     threads: list[threading.Thread] = []
+
+    http_result = _ollama_http_generate(
+        prompt=prompt,
+        model=model,
+        timeout=timeout,
+    )
+    if http_result is not None:
+        return http_result
 
     if "qwen3" in model.lower() and "/no_think" not in prompt:
         prompt = f"{prompt.rstrip()}\n/no_think"
