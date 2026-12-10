@@ -1,1119 +1,1150 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-#oasios/common/storage.py
-"""Hardened SQLite persistence for OASIOS scenarios."""
+# oasios/common/storage.py
+
+"""
+OASIOS Unified Scenario Storage.
+
+Supports:
+    - Speculative scenarios
+    - Evidence-based scenarios
+    - Genetic algorithm scenarios
+    - Scenario evaluation
+    - GA lineage tracking
+    - Generation run tracking
+
+Provides transactional SQLite persistence and backward-compatible
+storage interfaces.
+"""
 
 import json
 import math
-import re
+import os
 import sqlite3
 import uuid
 
-from contextlib import closing
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import Any, Optional
-
-from oasios.config import settings
-from oasios.logger import log
 
 
 # ============================================================
 # CONFIGURATION
 # ============================================================
 
-ALLOWED_TABLES = frozenset({
-    "s_scenarios",
-    "ev_scenarios",
-})
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-ALLOWED_COLUMNS = frozenset({
-    "id",
-    "title",
-    "params",
-    "narrative",
-    "timeline",
-    "model_used",
-    "signals",
-    "created_at",
-    "plausibility_index",
-    "generation_origin",
-    "scenario_data",
-})
-
-ALLOWED_OPERATORS = frozenset({
-    "=",
-    "!=",
-    ">",
-    ">=",
-    "<",
-    "<=",
-})
-
-COLUMN_PATTERN = re.compile(
-    r"^[A-Za-z_][A-Za-z0-9_]*$"
+DB_PATH = Path(
+    os.getenv(
+        "OASIOS_DB_PATH",
+        str(PROJECT_ROOT / "data" / "asi_scenarios.db"),
+    )
 )
 
-
-# ============================================================
-# EXCEPTIONS
-# ============================================================
-
-class StorageError(RuntimeError):
-    """Raised when a scenario persistence operation fails."""
-
-
-class DuplicateScenarioError(StorageError):
-    """Raised when a scenario ID already exists."""
+ALLOWED_GENERATION_METHODS = {
+    "speculative",
+    "speculative_mini_v1_1.txt",
+    "evidence_based",
+    "genetic_algorithm",
+}
 
 
 # ============================================================
-# VALIDATION HELPERS
+# GENERAL HELPERS
 # ============================================================
 
-def _validate_table_name(table_name: str) -> str:
-    """Validate database table names against the whitelist."""
 
-    if (
-        not isinstance(table_name, str)
-        or table_name not in ALLOWED_TABLES
-    ):
-        raise ValueError(
-            f"Unsupported database table: {table_name!r}"
-        )
+def _now() -> str:
+    """Return an ISO-8601 UTC timestamp."""
 
-    return table_name
+    return datetime.now(timezone.utc).isoformat()
 
 
-def _validate_uuid(value: str) -> str:
-    """Validate canonical UUID representation."""
-
-    if not isinstance(value, str):
-        raise ValueError(
-            "Scenario ID must be a string."
-        )
+def _json_dump(data: Any) -> str:
+    """Serialize JSON-compatible data safely."""
 
     try:
-        parsed = uuid.UUID(value)
-
-    except (ValueError, AttributeError) as exc:
-        raise ValueError(
-            "Scenario ID must be a valid UUID."
-        ) from exc
-
-    if str(parsed) != value.lower():
-        raise ValueError(
-            "Scenario ID must use canonical UUID format."
+        return json.dumps(
+            data,
+            ensure_ascii=False,
+            allow_nan=False,
         )
 
-    return str(parsed)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Data is not valid JSON-compatible content: {exc}") from exc
 
 
-def _require_dict(
+def _json_load(
+    data: Optional[str],
+    default=None,
+):
+    """Deserialize stored JSON."""
+
+    if data is None:
+        return default
+
+    try:
+        return json.loads(data)
+
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise ValueError("Stored database JSON is corrupted.") from exc
+
+
+def _validate_identifier(
     value: Any,
-    field: str,
-) -> dict[str, Any]:
-    """Require a dictionary."""
-
-    if not isinstance(value, dict):
-        raise ValueError(
-            f"{field} must be a dictionary."
-        )
-
-    return value
-
-
-def _require_list(
-    value: Any,
-    field: str,
-) -> list[Any]:
-    """Require a list."""
-
-    if not isinstance(value, list):
-        raise ValueError(
-            f"{field} must be a list."
-        )
-
-    return value
-
-
-def _require_string(
-    value: Any,
-    field: str,
-    allow_empty: bool = False,
-) -> str:
-    """Require a valid string."""
-
-    if not isinstance(value, str):
-        raise ValueError(
-            f"{field} must be a string."
-        )
-
-    if not allow_empty and not value.strip():
-        raise ValueError(
-            f"{field} must not be empty."
-        )
-
-    return value
-
-
-def _validate_scenario_metadata(
-    scenario: dict[str, Any],
+    name: str,
 ) -> None:
-    """Validate the complete scenario structure."""
+    """Validate a database identifier."""
 
-    metadata = _require_dict(
-        scenario.get("metadata", {}),
-        "metadata",
-    )
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a nonempty string.")
 
-    _require_dict(
-        metadata.get("provenance", {}),
-        "metadata.provenance",
-    )
 
-    for field in (
-        "origin",
-        "architecture",
-        "substrate",
-        "oversight_structure",
-        "core_capabilities",
-        "goals_and_behavior",
-        "impact_and_control",
+def _validate_limit_offset(
+    limit: int,
+    offset: int,
+) -> None:
+    """Validate pagination arguments."""
+
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("Limit must be a positive integer.")
+
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("Offset must be a nonnegative integer.")
+
+
+def _validate_metric(
+    name: str,
+    value: Optional[float],
+) -> None:
+    """Validate optional normalized evaluation metrics."""
+
+    if value is None:
+        return
+
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not 0.0 <= value <= 1.0
     ):
-        _require_dict(
-            scenario.get(field, {}),
-            field,
-        )
-
-    content = _require_dict(
-        scenario.get("scenario_content", {}),
-        "scenario_content",
-    )
-
-    narrative = content.get("narrative", "")
-
-    _require_string(
-        narrative,
-        "scenario_content.narrative",
-        allow_empty=True,
-    )
-
-    timeline_data = _require_dict(
-        content.get("timeline", {}),
-        "scenario_content.timeline",
-    )
-
-    phases = _require_list(
-        timeline_data.get("phases", []),
-        "scenario_content.timeline.phases",
-    )
-
-    for index, phase in enumerate(phases):
-
-        if not isinstance(phase, dict):
-            raise ValueError(
-                f"Timeline phase {index} must be a dictionary."
-            )
-
-        if "phase" not in phase or "years" not in phase:
-            raise ValueError(
-                f"Timeline phase {index} requires phase and years."
-            )
-
-    evidence = _require_dict(
-        scenario.get("observable_evidence", {}),
-        "observable_evidence",
-    )
-
-    _require_list(
-        evidence.get("supporting_signals", []),
-        "observable_evidence.supporting_signals",
-    )
+        raise ValueError(f"{name} must be a finite number " "between 0 and 1.")
 
 
 # ============================================================
 # DATABASE CONNECTION
 # ============================================================
 
-def _ensure_db_path() -> Path:
-    """Create the database directory when necessary."""
-
-    db_path = Path(settings.db_path)
-
-    try:
-        db_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-    except OSError as exc:
-        raise StorageError(
-            f"Unable to prepare database path: {exc}"
-        ) from exc
-
-    return db_path
-
 
 def get_conn() -> sqlite3.Connection:
     """Create a configured SQLite connection."""
 
-    db_path = _ensure_db_path()
+    DB_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-    try:
+    conn = sqlite3.connect(
+        str(DB_PATH),
+        timeout=30,
+    )
 
-        conn = sqlite3.connect(
-            str(db_path),
-            timeout=30,
-        )
+    conn.row_factory = sqlite3.Row
 
-        conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
 
-        conn.execute(
-            "PRAGMA foreign_keys = ON"
-        )
+    conn.execute("PRAGMA busy_timeout = 30000")
 
-        conn.execute(
-            "PRAGMA busy_timeout = 30000"
-        )
-
-        return conn
-
-    except sqlite3.Error as exc:
-        raise StorageError(
-            f"Unable to connect to database: {exc}"
-        ) from exc
-
-
-# ============================================================
-# DATABASE INTROSPECTION
-# ============================================================
-
-def _table_exists(
-    conn: sqlite3.Connection,
-    table_name: str,
-) -> bool:
-
-    row = conn.execute(
-        """
-        SELECT name
-        FROM sqlite_master
-        WHERE type = 'table'
-        AND name = ?
-        """,
-        (table_name,),
-    ).fetchone()
-
-    return row is not None
-
-
-def _get_columns(
-    conn: sqlite3.Connection,
-    table_name: str,
-) -> set[str]:
-
-    table_name = _validate_table_name(table_name)
-
-    rows = conn.execute(
-        f"PRAGMA table_info({table_name})"
-    ).fetchall()
-
-    return {
-        row["name"]
-        for row in rows
-    }
+    return conn
 
 
 # ============================================================
 # DATABASE INITIALIZATION
 # ============================================================
 
-def init_table(table_name: str) -> None:
-    """Create or migrate a scenario table transactionally."""
-
-    table_name = _validate_table_name(table_name)
-
-    migrations = {
-        "title": "TEXT NOT NULL DEFAULT ''",
-        "params": "TEXT NOT NULL DEFAULT '{}'",
-        "narrative": "TEXT NOT NULL DEFAULT ''",
-        "timeline": "TEXT NOT NULL DEFAULT '[]'",
-        "model_used": "TEXT",
-        "signals": "TEXT NOT NULL DEFAULT '[]'",
-        "created_at": "TIMESTAMP",
-        "plausibility_index": "REAL DEFAULT 0.0",
-        "generation_origin": "TEXT DEFAULT 'SPECULATIVE'",
-        "scenario_data": "TEXT",
-    }
-
-    try:
-
-        with closing(get_conn()) as conn:
-
-            with conn:
-
-                conn.execute(
-                    f"""
-                    CREATE TABLE IF NOT EXISTS {table_name} (
-                        id TEXT PRIMARY KEY,
-                        title TEXT NOT NULL DEFAULT '',
-                        params TEXT NOT NULL DEFAULT '{{}}',
-                        narrative TEXT NOT NULL DEFAULT '',
-                        timeline TEXT NOT NULL DEFAULT '[]',
-                        model_used TEXT,
-                        signals TEXT NOT NULL DEFAULT '[]',
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        plausibility_index REAL DEFAULT 0.0,
-                        generation_origin TEXT DEFAULT 'SPECULATIVE',
-                        scenario_data TEXT
-                    )
-                    """
-                )
-
-                existing = _get_columns(
-                    conn,
-                    table_name,
-                )
-
-                for column, definition in migrations.items():
-
-                    if column not in existing:
-
-                        conn.execute(
-                            f"""
-                            ALTER TABLE {table_name}
-                            ADD COLUMN {column} {definition}
-                            """
-                        )
-
-                        log.info(
-                            "db.column.migrated",
-                            table=table_name,
-                            column=column,
-                        )
-
-    except sqlite3.Error as exc:
-
-        log.error(
-            "db.table_init.failed",
-            table=table_name,
-            error=str(exc),
-        )
-
-        raise StorageError(
-            f"Unable to initialize table {table_name}: {exc}"
-        ) from exc
-
 
 def init_db() -> None:
-    """Initialize all application tables."""
+    """Create all OASIOS database tables."""
 
-    _ensure_db_path()
+    with get_conn() as conn:
 
-    init_table("s_scenarios")
-    init_table("ev_scenarios")
+        conn.executescript(
+            """
 
-    log.info(
-        "storage.initialized",
-        tables=sorted(ALLOWED_TABLES),
-    )
+        PRAGMA foreign_keys = ON;
+
+        CREATE TABLE IF NOT EXISTS scenarios (
+
+            id TEXT PRIMARY KEY,
+
+            title TEXT NOT NULL,
+
+            generation_method TEXT NOT NULL
+                CHECK (
+                    generation_method IN (
+                        'speculative',
+                        'speculative_mini_v1_1.txt',
+                        'evidence_based',
+                        'genetic_algorithm'
+                    )
+                ),
+
+            scenario_json TEXT NOT NULL,
+
+            created_at TEXT NOT NULL,
+
+            updated_at TEXT NOT NULL,
+
+            status TEXT NOT NULL DEFAULT 'generated'
+
+        );
 
 
-# ============================================================
-# SERIALIZATION
-# ============================================================
+        CREATE TABLE IF NOT EXISTS scenario_parameters (
 
-def _serialize(value: Any) -> str:
-    """Serialize data using strict JSON compliance."""
+            scenario_id TEXT PRIMARY KEY,
 
-    try:
+            parameters_json TEXT NOT NULL,
 
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            allow_nan=False,
+            FOREIGN KEY (scenario_id)
+                REFERENCES scenarios(id)
+                ON DELETE CASCADE
+
+        );
+
+
+        CREATE TABLE IF NOT EXISTS scenario_evaluations (
+
+            scenario_id TEXT PRIMARY KEY,
+
+            plausibility_index REAL,
+
+            emergence_score REAL,
+
+            evidence_support REAL,
+
+            overall_fitness REAL,
+
+            risk_assessment_json TEXT,
+
+            evaluation_json TEXT,
+
+            evaluated_at TEXT,
+
+            FOREIGN KEY (scenario_id)
+                REFERENCES scenarios(id)
+                ON DELETE CASCADE
+
+        );
+
+
+        CREATE TABLE IF NOT EXISTS scenario_lineage (
+
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            parent_id TEXT NOT NULL,
+
+            offspring_id TEXT NOT NULL,
+
+            relationship TEXT NOT NULL DEFAULT 'parent',
+
+            generation INTEGER,
+
+            created_at TEXT NOT NULL,
+
+            UNIQUE(parent_id, offspring_id),
+
+            CHECK(parent_id != offspring_id),
+
+            FOREIGN KEY (parent_id)
+                REFERENCES scenarios(id)
+                ON DELETE CASCADE,
+
+            FOREIGN KEY (offspring_id)
+                REFERENCES scenarios(id)
+                ON DELETE CASCADE
+
+        );
+
+
+        CREATE TABLE IF NOT EXISTS generation_runs (
+
+            id TEXT PRIMARY KEY,
+
+            generation_method TEXT NOT NULL,
+
+            generation_number INTEGER,
+
+            configuration_json TEXT,
+
+            status TEXT NOT NULL DEFAULT 'running',
+
+            started_at TEXT NOT NULL,
+
+            finished_at TEXT
+
+        );
+
+
+        CREATE TABLE IF NOT EXISTS generation_run_scenarios (
+
+            run_id TEXT NOT NULL,
+
+            scenario_id TEXT NOT NULL,
+
+            role TEXT NOT NULL DEFAULT 'generated',
+
+            PRIMARY KEY(run_id, scenario_id),
+
+            FOREIGN KEY (run_id)
+                REFERENCES generation_runs(id)
+                ON DELETE CASCADE,
+
+            FOREIGN KEY (scenario_id)
+                REFERENCES scenarios(id)
+                ON DELETE CASCADE
+
+        );
+
+
+        CREATE INDEX IF NOT EXISTS idx_scenarios_method
+            ON scenarios(generation_method);
+
+        CREATE INDEX IF NOT EXISTS idx_scenarios_created
+            ON scenarios(created_at);
+
+        CREATE INDEX IF NOT EXISTS idx_lineage_offspring
+            ON scenario_lineage(offspring_id);
+
+        CREATE INDEX IF NOT EXISTS idx_lineage_parent
+            ON scenario_lineage(parent_id);
+
+        CREATE INDEX IF NOT EXISTS idx_evaluations_fitness
+            ON scenario_evaluations(overall_fitness);
+
+        """
         )
 
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"Unable to serialize scenario data: {exc}"
-        ) from exc
-
 
 # ============================================================
-# COMPLETE SCENARIO PERSISTENCE
+# GENERATION RUNS
 # ============================================================
 
-def save_asi_scenario(
-    scenario: dict[str, Any],
-    table_name: str = "s_scenarios",
+
+def create_generation_run(
+    generation_method: str,
+    configuration: Optional[dict] = None,
+    generation_number: Optional[int] = None,
 ) -> str:
-    """
-    Persist a complete scenario.
+    """Create a generation run."""
 
-    scenario_data remains authoritative.
-    Legacy columns remain available for compatibility.
-    """
+    if generation_method not in ALLOWED_GENERATION_METHODS:
+        raise ValueError("Invalid generation method.")
 
-    table_name = _validate_table_name(table_name)
+    if configuration is not None and not isinstance(
+        configuration,
+        dict,
+    ):
+        raise TypeError("Generation configuration must be a dictionary.")
 
-    scenario = _require_dict(
-        scenario,
-        "scenario",
-    )
+    if generation_number is not None and (
+        isinstance(generation_number, bool)
+        or not isinstance(generation_number, int)
+        or generation_number < 0
+    ):
+        raise ValueError("Generation number must be a nonnegative integer.")
 
-    scenario_id = _validate_uuid(
-        scenario.get("id")
-    )
+    run_id = str(uuid.uuid4())
 
-    title = _require_string(
-        scenario.get("title"),
-        "title",
-    )
+    with get_conn() as conn:
 
-    _validate_scenario_metadata(scenario)
-
-    metadata = scenario["metadata"]
-    provenance = metadata["provenance"]
-
-    params = {
-        "origin": scenario.get("origin", {}),
-        "architecture": scenario.get("architecture", {}),
-        "substrate": scenario.get("substrate", {}),
-        "oversight_structure": scenario.get(
-            "oversight_structure", {}
-        ),
-        "core_capabilities": scenario.get(
-            "core_capabilities", {}
-        ),
-        "goals_and_behavior": scenario.get(
-            "goals_and_behavior", {}
-        ),
-        "impact_and_control": scenario.get(
-            "impact_and_control", {}
-        ),
-    }
-
-    content = scenario["scenario_content"]
-
-    narrative = content["narrative"]
-
-    timeline = content["timeline"]["phases"]
-
-    signals = scenario.get(
-        "observable_evidence",
-        {},
-    ).get(
-        "supporting_signals",
-        [],
-    )
-
-    model_used = provenance.get(
-        "model_used",
-        "unknown",
-    )
-
-    if model_used is not None:
-        _require_string(
-            model_used,
-            "model_used",
-            allow_empty=True,
+        conn.execute(
+            """
+            INSERT INTO generation_runs (
+                id,
+                generation_method,
+                generation_number,
+                configuration_json,
+                started_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                run_id,
+                generation_method,
+                generation_number,
+                _json_dump(configuration or {}),
+                _now(),
+            ),
         )
 
-    generation_origin = str(
-        metadata.get("source", "generated")
-    ).upper()
+    return run_id
 
-    scenario_json = _serialize(scenario)
-    params_json = _serialize(params)
-    timeline_json = _serialize(timeline)
-    signals_json = _serialize(signals)
 
-    init_table(table_name)
+def finish_generation_run(
+    run_id: str,
+    status: str = "completed",
+) -> None:
+    """Finish a generation run."""
 
-    sql = f"""
-        INSERT INTO {table_name}
-        (
-            id,
-            title,
-            params,
-            narrative,
-            timeline,
-            model_used,
-            signals,
-            generation_origin,
-            scenario_data
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """
-
-    values = (
-        scenario_id,
-        title,
-        params_json,
-        narrative,
-        timeline_json,
-        model_used,
-        signals_json,
-        generation_origin,
-        scenario_json,
+    _validate_identifier(
+        run_id,
+        "Run ID",
     )
 
-    try:
+    if not isinstance(status, str) or not status.strip():
+        raise ValueError("Generation status must be a nonempty string.")
 
-        with closing(get_conn()) as conn:
+    with get_conn() as conn:
 
-            with conn:
-                conn.execute(sql, values)
+        cursor = conn.execute(
+            """
+            UPDATE generation_runs
 
-    except sqlite3.IntegrityError as exc:
+            SET
+                status = ?,
+                finished_at = ?
 
-        raise DuplicateScenarioError(
-            f"Scenario already exists: {scenario_id}"
-        ) from exc
-
-    except sqlite3.Error as exc:
-
-        log.error(
-            "db.scenario_save.failed",
-            table=table_name,
-            scenario_id=scenario_id,
-            error=str(exc),
+            WHERE id = ?
+            """,
+            (
+                status,
+                _now(),
+                run_id,
+            ),
         )
 
-        raise StorageError(
-            f"Unable to save scenario: {exc}"
-        ) from exc
-
-    log.info(
-        "db.scenario_save.succeeded",
-        table=table_name,
-        scenario_id=scenario_id,
-    )
-
-    return scenario_id
+        if cursor.rowcount == 0:
+            raise ValueError(f"Generation run not found: {run_id}")
 
 
 # ============================================================
-# LEGACY PERSISTENCE INTERFACE
+# SCENARIO STORAGE
 # ============================================================
+
 
 def save_scenario(
-    table_name: str,
-    *,
-    title: str,
-    params: dict[str, Any],
-    narrative: str,
-    timeline: list[dict[str, Any]],
-    model_used: Optional[str],
-    signals: Optional[list[Any]] = None,
-    generation_origin: str = "SPECULATIVE",
-    scenario_id: Optional[str] = None,
+    scenario: dict,
+    parameters: Optional[dict] = None,
+    generation_method: Optional[str] = None,
+    run_id: Optional[str] = None,
+    parent_ids: Optional[list[str]] = None,
+    generation_number: Optional[int] = None,
 ) -> str:
-    """Persist using the legacy storage interface."""
+    """
+    Save a complete scenario.
 
-    table_name = _validate_table_name(table_name)
+    Scenario, parameters, run association and lineage records
+    are committed atomically.
+    """
 
-    title = _require_string(title, "title")
-    narrative = _require_string(narrative, "narrative")
+    if not isinstance(scenario, dict):
+        raise TypeError("Scenario must be a dictionary.")
 
-    _require_dict(params, "params")
-    _require_list(timeline, "timeline")
+    scenario_id = scenario.get("id")
 
-    if signals is not None:
-        _require_list(signals, "signals")
+    _validate_identifier(
+        scenario_id,
+        "Scenario ID",
+    )
 
-    if model_used is not None:
-        _require_string(
-            model_used,
-            "model_used",
-            allow_empty=True,
+    title = scenario.get("title")
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Scenario requires a valid title.")
+
+    metadata = scenario.get(
+        "metadata",
+        {},
+    )
+
+    if metadata is None:
+        metadata = {}
+
+    if not isinstance(metadata, dict):
+        raise TypeError("Scenario metadata must be a dictionary.")
+
+    if generation_method is None:
+
+        generation_method = metadata.get(
+            "generation_method",
+            "speculative_mini_v1_1.txt",
         )
 
-    generation_origin = _require_string(
-        generation_origin,
-        "generation_origin",
+    if generation_method not in ALLOWED_GENERATION_METHODS:
+        raise ValueError("Invalid generation method.")
+
+    if parameters is None:
+        parameters = scenario.get(
+            "generation_parameters",
+            {},
+        )
+
+    if not isinstance(parameters, dict):
+        raise TypeError("Scenario parameters must be a dictionary.")
+
+    if run_id is not None:
+        _validate_identifier(
+            run_id,
+            "Run ID",
+        )
+
+    if parent_ids is None:
+        parent_ids = []
+
+    if not isinstance(parent_ids, list):
+        raise TypeError("Parent IDs must be a list.")
+
+    for parent_id in parent_ids:
+        _validate_identifier(
+            parent_id,
+            "Parent ID",
+        )
+
+    if len(parent_ids) != len(set(parent_ids)):
+        raise ValueError("Parent IDs must be unique.")
+
+    if scenario_id in parent_ids:
+        raise ValueError("A scenario cannot be its own parent.")
+
+    if generation_number is not None and (
+        isinstance(generation_number, bool)
+        or not isinstance(generation_number, int)
+        or generation_number < 0
+    ):
+        raise ValueError("Generation number must be a nonnegative integer.")
+
+    now = _now()
+
+    # Deep-copy through JSON serialization.
+    # This also guarantees serializability.
+    scenario = _json_load(_json_dump(scenario))
+
+    parameters = _json_load(_json_dump(parameters))
+
+    scenario.setdefault(
+        "metadata",
+        {},
     )
 
-    if scenario_id is None:
-        scenario_id = str(uuid.uuid4())
-    else:
-        scenario_id = _validate_uuid(scenario_id)
+    scenario["metadata"]["generation_method"] = generation_method
 
-    values = (
-        scenario_id,
-        title,
-        _serialize(params),
-        narrative,
-        _serialize(timeline),
-        model_used,
-        _serialize(signals or []),
-        generation_origin,
+    scenario["metadata"].setdefault(
+        "created",
+        now,
     )
 
-    init_table(table_name)
+    scenario["metadata"]["last_updated"] = now
 
-    try:
+    scenario_json = _json_dump(scenario)
+    parameters_json = _json_dump(parameters)
 
-        with closing(get_conn()) as conn:
+    with get_conn() as conn:
 
-            with conn:
+        conn.execute(
+            """
+            INSERT INTO scenarios (
+                id,
+                title,
+                generation_method,
+                scenario_json,
+                created_at,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                scenario_id,
+                title.strip(),
+                generation_method,
+                scenario_json,
+                now,
+                now,
+            ),
+        )
 
-                conn.execute(
-                    f"""
-                    INSERT INTO {table_name}
-                    (
-                        id,
-                        title,
-                        params,
-                        narrative,
-                        timeline,
-                        model_used,
-                        signals,
-                        generation_origin
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    values,
+        conn.execute(
+            """
+            INSERT INTO scenario_parameters (
+                scenario_id,
+                parameters_json
+            )
+            VALUES (?, ?)
+            """,
+            (
+                scenario_id,
+                parameters_json,
+            ),
+        )
+
+        if run_id:
+
+            conn.execute(
+                """
+                INSERT INTO generation_run_scenarios (
+                    run_id,
+                    scenario_id,
+                    role
                 )
+                VALUES (?, ?, 'generated')
+                """,
+                (
+                    run_id,
+                    scenario_id,
+                ),
+            )
 
-    except sqlite3.IntegrityError as exc:
+        for parent_id in parent_ids:
 
-        raise DuplicateScenarioError(
-            f"Scenario already exists: {scenario_id}"
-        ) from exc
-
-    except sqlite3.Error as exc:
-
-        raise StorageError(
-            f"Unable to save scenario: {exc}"
-        ) from exc
+            conn.execute(
+                """
+                INSERT INTO scenario_lineage (
+                    parent_id,
+                    offspring_id,
+                    generation,
+                    created_at
+                )
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    parent_id,
+                    scenario_id,
+                    generation_number,
+                    now,
+                ),
+            )
 
     return scenario_id
 
 
-def save_scenario_s(
-    *,
-    title: str,
-    params: dict[str, Any],
-    narrative: str,
-    timeline: list[dict[str, Any]],
-    model_used: Optional[str],
-    scenario_id: Optional[str] = None,
-) -> str:
-
-    return save_scenario(
-        "s_scenarios",
-        title=title,
-        params=params,
-        narrative=narrative,
-        timeline=timeline,
-        model_used=model_used,
-        signals=[],
-        generation_origin="SPECULATIVE",
-        scenario_id=scenario_id,
-    )
-
-
-def save_scenario_ev(
-    *,
-    title: str,
-    params: dict[str, Any],
-    narrative: str,
-    timeline: list[dict[str, Any]],
-    model_used: Optional[str],
-    signals: list[Any],
-    generation_origin: str = "EVIDENCE",
-    scenario_id: Optional[str] = None,
-) -> str:
-
-    return save_scenario(
-        "ev_scenarios",
-        title=title,
-        params=params,
-        narrative=narrative,
-        timeline=timeline,
-        model_used=model_used,
-        signals=signals,
-        generation_origin=generation_origin,
-        scenario_id=scenario_id,
-    )
-
-
 # ============================================================
-# STRUCTURED QUERY HELPERS
+# SCENARIO RETRIEVAL
 # ============================================================
 
-def _build_where(
-    filters: dict[str, tuple[str, Any]] | None,
-) -> tuple[str, tuple[Any, ...]]:
-    """Build a safe parameterized WHERE clause."""
 
-    if filters is None or not filters:
-        return "1=1", ()
+def get_scenario(
+    scenario_id: str,
+) -> Optional[dict]:
+    """Retrieve a scenario and its original parameters."""
 
-    if not isinstance(filters, dict):
-        raise TypeError(
-            "Filters must be a dictionary."
-        )
+    _validate_identifier(
+        scenario_id,
+        "Scenario ID",
+    )
 
-    clauses = []
+    with get_conn() as conn:
+
+        row = conn.execute(
+            """
+            SELECT
+                s.scenario_json,
+                p.parameters_json
+
+            FROM scenarios s
+
+            LEFT JOIN scenario_parameters p
+                ON s.id = p.scenario_id
+
+            WHERE s.id = ?
+            """,
+            (scenario_id,),
+        ).fetchone()
+
+    if not row:
+        return None
+
+    scenario = _json_load(row["scenario_json"])
+
+    if not isinstance(scenario, dict):
+        raise ValueError("Stored scenario must be a JSON object.")
+
+    scenario["generation_parameters"] = _json_load(
+        row["parameters_json"],
+        {},
+    )
+
+    return scenario
+
+
+def get_scenarios(
+    generation_method: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict]:
+    """Retrieve scenarios with pagination."""
+
+    _validate_limit_offset(
+        limit,
+        offset,
+    )
+
+    query = """
+        SELECT id
+        FROM scenarios
+    """
+
     values = []
 
-    for column, condition in filters.items():
+    if generation_method is not None:
 
-        if (
-            not isinstance(column, str)
-            or not COLUMN_PATTERN.fullmatch(column)
-            or column not in ALLOWED_COLUMNS
-        ):
-            raise ValueError(
-                f"Unsupported column: {column!r}"
-            )
+        if generation_method not in ALLOWED_GENERATION_METHODS:
+            raise ValueError("Invalid generation method.")
 
-        if (
-            not isinstance(condition, tuple)
-            or len(condition) != 2
-        ):
-            raise ValueError(
-                f"Invalid filter for {column}."
-            )
+        query += """
+            WHERE generation_method = ?
+        """
 
-        operator, value = condition
+        values.append(generation_method)
 
-        if operator not in ALLOWED_OPERATORS:
-            raise ValueError(
-                f"Unsupported operator: {operator}"
-            )
+    query += """
+        ORDER BY created_at DESC, id ASC
+        LIMIT ? OFFSET ?
+    """
 
-        if value is None:
-            if operator == "=":
-                clauses.append(f"{column} IS NULL")
-                continue
-
-            if operator == "!=":
-                clauses.append(f"{column} IS NOT NULL")
-                continue
-
-            raise ValueError(
-                "NULL supports only equality operators."
-            )
-
-        clauses.append(
-            f"{column} {operator} ?"
-        )
-
-        values.append(value)
-
-    return (
-        " AND ".join(clauses),
-        tuple(values),
+    values.extend(
+        [
+            limit,
+            offset,
+        ]
     )
 
+    with get_conn() as conn:
+
+        rows = conn.execute(
+            query,
+            values,
+        ).fetchall()
+
+    results = []
+
+    for row in rows:
+
+        scenario = get_scenario(row["id"])
+
+        if scenario is not None:
+            results.append(scenario)
+
+    return results
+
 
 # ============================================================
-# STORAGE WRAPPER
+# GA POPULATION RETRIEVAL
 # ============================================================
 
-class Storage:
-    """Convenience wrapper for database operations."""
 
-    def initialize(self) -> None:
-        init_db()
+def get_ga_population(
+    generation_methods: Optional[list[str]] = None,
+    min_plausibility: Optional[float] = None,
+    limit: int = 100,
+) -> list[dict]:
+    """
+    Retrieve evaluated scenarios and original parameters.
 
-    def get_rows_by_condition(
-        self,
-        table_name: str,
-        columns: Optional[list[str]] = None,
-        condition: str = "1=1",
-        parameters: tuple[Any, ...] = (),
-    ) -> list[dict[str, Any]]:
+    Primary retrieval function for genetic algorithms.
+    """
+
+    if generation_methods is None:
+
+        methods = sorted(ALLOWED_GENERATION_METHODS)
+
+    else:
+
+        if not isinstance(generation_methods, list):
+            raise TypeError("Generation methods must be a list.")
+
+        if not generation_methods:
+            return []
+
+        methods = list(dict.fromkeys(generation_methods))
+
+        if any(method not in ALLOWED_GENERATION_METHODS for method in methods):
+            raise ValueError("Invalid generation method in population query.")
+
+    _validate_limit_offset(
+        limit,
+        0,
+    )
+
+    _validate_metric(
+        "Minimum plausibility",
+        min_plausibility,
+    )
+
+    placeholders = ",".join("?" for _ in methods)
+
+    query = f"""
+        SELECT
+            s.id,
+            s.scenario_json,
+            p.parameters_json,
+            e.plausibility_index,
+            e.emergence_score,
+            e.overall_fitness
+
+        FROM scenarios s
+
+        JOIN scenario_parameters p
+            ON s.id = p.scenario_id
+
+        LEFT JOIN scenario_evaluations e
+            ON s.id = e.scenario_id
+
+        WHERE s.generation_method IN ({placeholders})
+    """
+
+    values = list(methods)
+
+    if min_plausibility is not None:
+
+        query += """
+            AND e.plausibility_index >= ?
         """
-        Retrieve rows using a trusted internal SQL condition.
 
-        IMPORTANT:
-        Never pass user-controlled SQL through condition.
-        Use get_rows_by_filters() for external input.
-        """
+        values.append(min_plausibility)
 
-        table_name = _validate_table_name(table_name)
+    query += """
+        ORDER BY
+            COALESCE(e.overall_fitness, 0) DESC,
+            s.created_at DESC,
+            s.id ASC
 
-        if not isinstance(condition, str) or not condition.strip():
-            raise ValueError(
-                "SQL condition must be a nonempty string."
-            )
+        LIMIT ?
+    """
 
-        if not isinstance(parameters, tuple):
-            raise TypeError(
-                "SQL parameters must be a tuple."
-            )
+    values.append(limit)
 
-        if columns:
+    with get_conn() as conn:
 
-            if any(
-                not isinstance(column, str)
-                or not COLUMN_PATTERN.fullmatch(column)
-                or column not in ALLOWED_COLUMNS
-                for column in columns
-            ):
-                raise ValueError(
-                    "Invalid column identifier."
-                )
+        rows = conn.execute(
+            query,
+            values,
+        ).fetchall()
 
-            column_list = ", ".join(columns)
+    population = []
 
-        else:
-            column_list = "*"
+    for row in rows:
 
-        sql = (
-            f"SELECT {column_list} FROM {table_name} "
-            f"WHERE {condition}"
+        scenario = _json_load(row["scenario_json"])
+
+        scenario["id"] = row["id"]
+
+        scenario["params"] = _json_load(
+            row["parameters_json"],
+            {},
         )
 
-        try:
-
-            with closing(get_conn()) as conn:
-
-                rows = conn.execute(
-                    sql,
-                    parameters,
-                ).fetchall()
-
-                return [
-                    dict(row)
-                    for row in rows
-                ]
-
-        except sqlite3.Error as exc:
-
-            raise StorageError(
-                f"Unable to retrieve scenarios: {exc}"
-            ) from exc
-
-    def get_rows_by_filters(
-        self,
-        table_name: str,
-        filters: dict[str, tuple[str, Any]] | None = None,
-        columns: Optional[list[str]] = None,
-    ) -> list[dict[str, Any]]:
-        """Retrieve records using safe structured filters."""
-
-        table_name = _validate_table_name(table_name)
-
-        if columns:
-
-            if any(
-                not isinstance(column, str)
-                or not COLUMN_PATTERN.fullmatch(column)
-                or column not in ALLOWED_COLUMNS
-                for column in columns
-            ):
-                raise ValueError(
-                    "Invalid column identifier."
-                )
-
-            column_list = ", ".join(columns)
-
-        else:
-            column_list = "*"
-
-        where, parameters = _build_where(filters)
-
-        sql = (
-            f"SELECT {column_list} FROM {table_name} "
-            f"WHERE {where}"
+        scenario["plausibility_index"] = (
+            row["plausibility_index"] if row["plausibility_index"] is not None else 0.0
         )
 
-        try:
+        scenario["source_emergence_epsilon"] = (
+            row["emergence_score"] if row["emergence_score"] is not None else 0.0
+        )
 
-            with closing(get_conn()) as conn:
+        scenario["overall_fitness"] = (
+            row["overall_fitness"] if row["overall_fitness"] is not None else 0.0
+        )
 
-                rows = conn.execute(
-                    sql,
-                    parameters,
-                ).fetchall()
+        population.append(scenario)
 
-                return [
-                    dict(row)
-                    for row in rows
-                ]
-
-        except sqlite3.Error as exc:
-
-            raise StorageError(
-                f"Unable to retrieve scenarios: {exc}"
-            ) from exc
-
-    def delete_rows(
-        self,
-        table_name: str,
-        condition: str = "0=1",
-        parameters: tuple[Any, ...] = (),
-    ) -> int:
-        """
-        Delete using a trusted internal SQL condition.
-
-        Never pass user-controlled SQL through condition.
-        """
-
-        table_name = _validate_table_name(table_name)
-
-        if not isinstance(condition, str) or not condition.strip():
-            raise ValueError(
-                "SQL condition must be a nonempty string."
-            )
-
-        if not isinstance(parameters, tuple):
-            raise TypeError(
-                "SQL parameters must be a tuple."
-            )
-
-        if condition.strip() == "1=1":
-            log.warning(
-                "db.delete_all_blocked",
-                table=table_name,
-            )
-            return 0
-
-        try:
-
-            with closing(get_conn()) as conn:
-
-                with conn:
-
-                    cursor = conn.execute(
-                        f"DELETE FROM {table_name} "
-                        f"WHERE {condition}",
-                        parameters,
-                    )
-
-                    return cursor.rowcount
-
-        except sqlite3.Error as exc:
-
-            raise StorageError(
-                f"Unable to delete scenarios: {exc}"
-            ) from exc
-
-    def delete_rows_by_filters(
-        self,
-        table_name: str,
-        filters: dict[str, tuple[str, Any]],
-    ) -> int:
-        """Delete records using safe structured filters."""
-
-        table_name = _validate_table_name(table_name)
-
-        if not filters:
-            raise ValueError(
-                "Deletion requires at least one filter."
-            )
-
-        where, parameters = _build_where(filters)
-
-        try:
-
-            with closing(get_conn()) as conn:
-
-                with conn:
-
-                    cursor = conn.execute(
-                        f"DELETE FROM {table_name} "
-                        f"WHERE {where}",
-                        parameters,
-                    )
-
-                    return cursor.rowcount
-
-        except sqlite3.Error as exc:
-
-            raise StorageError(
-                f"Unable to delete scenarios: {exc}"
-            ) from exc
+    return population
 
 
 # ============================================================
-# PUBLIC DATABASE HELPERS
+# SCENARIO EVALUATION
 # ============================================================
+
+
+def save_evaluation(
+    scenario_id: str,
+    plausibility_index: Optional[float] = None,
+    emergence_score: Optional[float] = None,
+    evidence_support: Optional[float] = None,
+    overall_fitness: Optional[float] = None,
+    risk_assessment: Optional[dict] = None,
+    evaluation: Optional[dict] = None,
+) -> None:
+    """Save or update scenario evaluation."""
+
+    _validate_identifier(
+        scenario_id,
+        "Scenario ID",
+    )
+
+    _validate_metric(
+        "Plausibility index",
+        plausibility_index,
+    )
+
+    _validate_metric(
+        "Emergence score",
+        emergence_score,
+    )
+
+    _validate_metric(
+        "Evidence support",
+        evidence_support,
+    )
+
+    _validate_metric(
+        "Overall fitness",
+        overall_fitness,
+    )
+
+    if risk_assessment is None:
+        risk_assessment = {}
+
+    if evaluation is None:
+        evaluation = {}
+
+    if not isinstance(risk_assessment, dict):
+        raise TypeError("Risk assessment must be a dictionary.")
+
+    if not isinstance(evaluation, dict):
+        raise TypeError("Evaluation must be a dictionary.")
+
+    risk_json = _json_dump(risk_assessment)
+    evaluation_json = _json_dump(evaluation)
+
+    with get_conn() as conn:
+
+        conn.execute(
+            """
+            INSERT INTO scenario_evaluations (
+
+                scenario_id,
+                plausibility_index,
+                emergence_score,
+                evidence_support,
+                overall_fitness,
+                risk_assessment_json,
+                evaluation_json,
+                evaluated_at
+
+            )
+
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+
+            ON CONFLICT(scenario_id)
+
+            DO UPDATE SET
+
+                plausibility_index =
+                    excluded.plausibility_index,
+
+                emergence_score =
+                    excluded.emergence_score,
+
+                evidence_support =
+                    excluded.evidence_support,
+
+                overall_fitness =
+                    excluded.overall_fitness,
+
+                risk_assessment_json =
+                    excluded.risk_assessment_json,
+
+                evaluation_json =
+                    excluded.evaluation_json,
+
+                evaluated_at =
+                    excluded.evaluated_at
+
+            """,
+            (
+                scenario_id,
+                plausibility_index,
+                emergence_score,
+                evidence_support,
+                overall_fitness,
+                risk_json,
+                evaluation_json,
+                _now(),
+            ),
+        )
+
+
+# ============================================================
+# GA LINEAGE RETRIEVAL
+# ============================================================
+
+
+def get_scenario_parents(
+    scenario_id: str,
+) -> list[str]:
+    """Retrieve parent scenario IDs."""
+
+    _validate_identifier(
+        scenario_id,
+        "Scenario ID",
+    )
+
+    with get_conn() as conn:
+
+        rows = conn.execute(
+            """
+            SELECT parent_id
+
+            FROM scenario_lineage
+
+            WHERE offspring_id = ?
+
+            ORDER BY id ASC
+            """,
+            (scenario_id,),
+        ).fetchall()
+
+    return [row["parent_id"] for row in rows]
+
+
+def get_scenario_children(
+    scenario_id: str,
+) -> list[str]:
+    """Retrieve offspring scenario IDs."""
+
+    _validate_identifier(
+        scenario_id,
+        "Scenario ID",
+    )
+
+    with get_conn() as conn:
+
+        rows = conn.execute(
+            """
+            SELECT offspring_id
+
+            FROM scenario_lineage
+
+            WHERE parent_id = ?
+
+            ORDER BY id ASC
+            """,
+            (scenario_id,),
+        ).fetchall()
+
+    return [row["offspring_id"] for row in rows]
+
+
+# ============================================================
+# COMPATIBILITY HELPERS
+# ============================================================
+
 
 def get_scenarios_from_db(
-    table_name: str,
-) -> list[dict[str, Any]]:
+    table_name: str = "scenarios",
+) -> list[dict]:
+    """
+    Compatibility wrapper for the previous GA implementation.
 
-    return Storage().get_rows_by_condition(
-        table_name
-    )
+    Maps legacy table_name values ('ev_scenarios', 's_scenarios') to the
+    unified scenarios table's generation_method filter.
+    """
+    method_map = {
+        "ev_scenarios": "evidence_based",
+        "s_scenarios": "speculative_mini_v1_1.txt",
+    }
+    return get_scenarios(generation_method=method_map.get(table_name))
 
 
 def get_next_ev_scenario_number() -> int:
-    """Return the next evidence scenario number."""
-
-    init_table("ev_scenarios")
-
-    try:
-
-        with closing(get_conn()) as conn:
-
-            row = conn.execute(
-                "SELECT COUNT(*) FROM ev_scenarios"
-            ).fetchone()
-
-            return int(row[0]) + 1
-
-    except sqlite3.Error as exc:
-
-        raise StorageError(
-            f"Unable to count EV scenarios: {exc}"
-        ) from exc
+    """Return the next 1-based sequential number for evidence-based scenarios."""
+    init_db()
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM scenarios
+            WHERE generation_method = 'evidence_based'
+            """
+        ).fetchone()
+    return int(row["cnt"]) + 1 if row else 1
 
 
 def update_scenario_index(
     scenario_id: str,
     plausibility_index: float,
 ) -> None:
-    """Update the plausibility index of an EV scenario."""
+    """Persist or update a scenario's plausibility_index in scenario_evaluations."""
+    _validate_identifier(scenario_id, "scenario_id")
+    score = float(plausibility_index)
+    save_evaluation(
+        scenario_id=scenario_id,
+        plausibility_index=score,
+        emergence_score=0.0,
+        evidence_support=0.0,
+        overall_fitness=score,
+    )
 
-    scenario_id = _validate_uuid(scenario_id)
 
-    if (
-        isinstance(plausibility_index, bool)
-        or not isinstance(plausibility_index, (int, float))
-        or not math.isfinite(plausibility_index)
-        or not 0.0 <= plausibility_index <= 1.0
-    ):
-        raise ValueError(
-            "Plausibility index must be a finite number "
-            "between 0 and 1."
-        )
+def save_asi_scenario(
+    scenario: dict,
+    table_name: Optional[str] = None,
+) -> str:
+    """Compatibility wrapper for the old speculative_mini_v1_1.txt generator."""
 
-    init_table("ev_scenarios")
+    return save_scenario(
+        scenario=scenario,
+        parameters=scenario.get(
+            "generation_parameters",
+            {},
+        ),
+        generation_method="speculative_mini_v1_1.txt",
+    )
 
-    try:
 
-        with closing(get_conn()) as conn:
+def save_scenario_ev(
+    title: str,
+    params: dict,
+    narrative: str,
+    timeline: list,
+    model_used: str,
+    signals: list,
+    generation_origin: str = "EVIDENCE",
+) -> str:
+    """Compatibility wrapper for the evidence-based generator."""
 
-            with conn:
+    now = _now()
 
-                cursor = conn.execute(
-                    """
-                    UPDATE ev_scenarios
-                    SET plausibility_index = ?
-                    WHERE id = ?
-                    """,
-                    (
-                        float(plausibility_index),
-                        scenario_id,
-                    ),
-                )
+    scenario = {
+        "id": str(uuid.uuid4()),
+        "title": title,
+        "metadata": {
+            "created": now,
+            "last_updated": now,
+            "version": 1,
+            "source": "generated",
+            "generation_method": "evidence_based",
+            "provenance": {
+                "model_used": model_used or "unknown",
+                "generation_origin": generation_origin,
+                "signals": signals,
+            },
+        },
+        "scenario_content": {
+            "title": title,
+            "narrative": narrative,
+            "timeline": {
+                "phases": timeline,
+            },
+        },
+        "generation_parameters": params,
+    }
 
-                if cursor.rowcount == 0:
+    return save_scenario(
+        scenario=scenario,
+        parameters=params,
+        generation_method="evidence_based",
+    )
 
-                    log.warning(
-                        "db.update_index.not_found",
-                        scenario_id=scenario_id,
-                    )
 
-    except sqlite3.Error as exc:
+# ============================================================
+# INITIALIZATION
+# ============================================================
 
-        raise StorageError(
-            f"Unable to update scenario index: {exc}"
-        ) from exc
+if __name__ == "__main__":
+
+    init_db()
+
+    print("OASIOS database initialized.")
+
+    print(f"Database location: {DB_PATH}")

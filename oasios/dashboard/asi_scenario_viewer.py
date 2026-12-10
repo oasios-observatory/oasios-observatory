@@ -48,9 +48,10 @@ st.caption("ASI Scenario Database Explorer")
 
 DB_PATH = Path(settings.db_path)
 
-TABLES = {
-    "Speculative": "s_scenarios",
-    "Evidence-based": "ev_scenarios",
+GENERATION_METHOD_LABELS = {
+    "speculative_mini_v1_1.txt": "Speculative",
+    "evidence_based": "Evidence-based",
+    "genetic_algorithm": "Genetic Algorithm",
 }
 
 LATEST_SCENARIOS_LIMIT = 10
@@ -123,32 +124,32 @@ def load_database_data():
 
             conn.row_factory = sqlite3.Row
 
-            for category, table in TABLES.items():
+            table_exists = conn.execute(
+                """
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table' AND name = 'scenarios'
+                """
+            ).fetchone()
 
-                # Check whether the table exists.
-                table_exists = conn.execute(
-                    """
-                    SELECT name
-                    FROM sqlite_master
-                    WHERE type = 'table' AND name = ?
-                    """,
-                    (table,),
-                ).fetchone()
-
-                if not table_exists:
-                    continue
-
-                cursor = conn.execute(
-                    f"SELECT * FROM {table}"
-                )
+            if table_exists:
+                cursor = conn.execute("SELECT * FROM scenarios")
 
                 for row in cursor.fetchall():
 
                     record = dict(row)
 
+                    method = record.get("generation_method", "")
+                    category = GENERATION_METHOD_LABELS.get(
+                        method, method or "Unknown"
+                    )
+
                     scenario_id = record.get("id")
 
-                    raw_data = record.get("scenario_data")
+                    raw_data = (
+                        record.get("scenario_json")
+                        or record.get("scenario_data")
+                    )
 
                     try:
                         if isinstance(raw_data, dict):
@@ -340,7 +341,7 @@ def calculate_statistics(scenarios: list) -> dict:
 
     statistics = {
         "total": len(scenarios),
-        "speculative": 0,
+        "speculative_mini_v1_1.txt": 0,
         "evidence": 0,
         "categorical": {},
         "numeric": {},
@@ -351,7 +352,7 @@ def calculate_statistics(scenarios: list) -> dict:
     for scenario in scenarios:
 
         if scenario["category"] == "Speculative":
-            statistics["speculative"] += 1
+            statistics["speculative_mini_v1_1.txt"] += 1
 
         else:
             statistics["evidence"] += 1
@@ -620,7 +621,7 @@ def render_statistics(scenarios: list):
 
     col2.metric(
         "Speculative Scenarios",
-        stats["speculative"],
+        stats["speculative_mini_v1_1.txt"],
     )
 
     col3.metric(
@@ -730,7 +731,7 @@ def render_statistics(scenarios: list):
             "Evidence-based",
         ],
         "Count": [
-            stats["speculative"],
+            stats["speculative_mini_v1_1.txt"],
             stats["evidence"],
         ],
     })

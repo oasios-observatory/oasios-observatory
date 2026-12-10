@@ -18,17 +18,23 @@ except ImportError:
     # Define a mock sampler for development if the real one isn't imported yet
     def sample_single_parameter(key: str) -> Union[str, float, int, List[str], None]:
         """MOCK: Returns a random value for a given parameter key."""
-        if key == 'agency_level': return round(random.uniform(0.0, 1.0), 2)
-        if key == 'alignment_score': return round(random.uniform(0.0, 1.0), 4)
-        if key == 'architecture': return random.choice(['modular', 'swarm', 'monolithic'])
-        if key == 'stated_goal': return random.choice(['survival', 'power', 'optimization'])
+        if key == "agency_level":
+            return round(random.uniform(0.0, 1.0), 2)
+        if key == "alignment_score":
+            return round(random.uniform(0.0, 1.0), 4)
+        if key == "architecture":
+            return random.choice(["modular", "swarm", "monolithic"])
+        if key == "stated_goal":
+            return random.choice(["survival", "power", "optimization"])
         # Return None for unknown keys or complex types like mesa_goals
         return None
 
     # --- Breeding Functions ---
 
 
-def perform_crossover(parent1_params: Dict[str, Any], parent2_params: Dict[str, Any]) -> Dict[str, Any]:
+def perform_crossover(
+    parent1_params: Dict[str, Any], parent2_params: Dict[str, Any]
+) -> Dict[str, Any]:
     """
     Combines the parameters of two parent scenarios using Uniform Crossover.
     The child randomly inherits each parameter's value from Parent 1 or Parent 2.
@@ -63,10 +69,12 @@ def perform_crossover(parent1_params: Dict[str, Any], parent2_params: Dict[str, 
     return child_params
 
 
-def apply_mutation(params: Dict[str, Any], mutation_rate: float = 0.08) -> Dict[str, Any]:
+def apply_mutation(
+    params: Dict[str, Any], mutation_rate: float = 0.08
+) -> Dict[str, Any]:
     """
     Applies mutation to the child parameters. Each parameter has a chance (mutation_rate)
-    to be randomly re-sampled using the base speculative sampler.
+    to be randomly re-sampled using the base speculative_mini_v1_1.txt sampler.
 
     Args:
         params: The parameter dictionary after crossover.
@@ -89,14 +97,16 @@ def apply_mutation(params: Dict[str, Any], mutation_rate: float = 0.08) -> Dict[
                     "breeder.mutation.applied",
                     key=key,
                     old_val=mutated_params[key],
-                    new_val=new_value
+                    new_val=new_value,
                 )
                 mutated_params[key] = new_value
 
     return mutated_params
 
 
-def breed_new_generation(parents: List[Dict[str, Any]], mutation_rate: float = 0.08) -> List[Dict[str, Any]]:
+def breed_new_generation(
+    parents: List[Dict[str, Any]], mutation_rate: float = 0.08
+) -> List[Dict[str, Any]]:
     """
     Orchestrates the breeding process from a list of selected parents.
     Assumes the parents list has an even number of scenarios for pairing.
@@ -113,15 +123,22 @@ def breed_new_generation(parents: List[Dict[str, Any]], mutation_rate: float = 0
     # Ensure parents list has an even length for pairing
     num_parents = len(parents)
     if num_parents < 2 or num_parents % 2 != 0:
-        log.error("breeder.invalid_parents", msg="Need at least two, and an even number, of parents for pairing.")
+        log.error(
+            "breeder.invalid_parents",
+            msg="Need at least two, and an even number, of parents for pairing.",
+        )
         return []
 
     new_children_params = []
 
     # Iterate over parents, pairing them up (0 and 1, 2 and 3, etc.)
     for i in range(0, num_parents, 2):
-        p1_params = parents[i]['params']
-        p2_params = parents[i + 1]['params']
+        p1_params = parents[i].get("generation_parameters") or parents[i].get(
+            "params", {}
+        )
+        p2_params = parents[i + 1].get("generation_parameters") or parents[i + 1].get(
+            "params", {}
+        )
 
         # 1. Crossover
         child_raw_params = perform_crossover(p1_params, p2_params)

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # oasios/common/timeline.py
-
-
 """Signal-informed timeline generation for ASI scenarios."""
 
 import math

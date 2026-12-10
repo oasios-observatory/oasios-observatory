@@ -17,41 +17,34 @@ log = structlog.get_logger()
 # ARCHITECTURE CLASSIFICATION
 # ==================================================
 
+
 def classify_architecture(description: str) -> str:
 
     desc = description.lower()
 
     patterns = {
-
         "swarm": [
             r"\bswarm\b",
             r"\bswarm intelligence\b",
         ],
-
         "federated": [
             r"\bfederated\b",
             r"\bdistributed federation\b",
         ],
-
         "modular": [
             r"\bmodular\b",
             r"\bplugin architecture\b",
         ],
-
         "layered": [
             r"\bhierarchical\b",
             r"\blayered\b",
             r"\bmulti[- ]layer\b",
-        ]
-
+        ],
     }
 
     for architecture, expressions in patterns.items():
 
-        if any(
-            re.search(pattern, desc)
-            for pattern in expressions
-        ):
+        if any(re.search(pattern, desc) for pattern in expressions):
 
             return architecture
 
@@ -62,74 +55,47 @@ def classify_architecture(description: str) -> str:
 # AUTONOMY CLASSIFICATION
 # ==================================================
 
+
 def classify_autonomy(description: str) -> str:
 
     desc = description.lower()
 
     full_patterns = [
-
         r"\bself[- ]tasking\b",
-
         r"\bself[- ]directed\b",
-
         r"\bself[- ]governing\b",
-
         r"\bautonomous execution\b",
-
         r"\bindependent task execution\b",
-
         r"\bautonomous planning\b",
-
         r"\bself[- ]planning\b",
-
     ]
 
     controlled_patterns = [
-
         r"\bhuman[- ]in[- ]the[- ]loop\b",
-
         r"\bmanual approval\b",
-
         r"\bhuman supervised\b",
-
         r"\boperator controlled\b",
-
     ]
 
     # Explicit human control takes precedence.
 
-    if any(
-        re.search(pattern, desc)
-        for pattern in controlled_patterns
-    ):
+    if any(re.search(pattern, desc) for pattern in controlled_patterns):
 
         return "controlled"
 
-    if any(
-        re.search(pattern, desc)
-        for pattern in full_patterns
-    ):
+    if any(re.search(pattern, desc) for pattern in full_patterns):
 
         return "full"
 
     partial_patterns = [
-
         r"\bautonomous\b",
-
         r"\bagentic\b",
-
         r"\bai agent\b",
-
         r"\bmulti[- ]agent\b",
-
         r"\btool[- ]using agent\b",
-
     ]
 
-    if any(
-        re.search(pattern, desc)
-        for pattern in partial_patterns
-    ):
+    if any(re.search(pattern, desc) for pattern in partial_patterns):
 
         return "partial"
 
@@ -140,16 +106,14 @@ def classify_autonomy(description: str) -> str:
 # SIGNAL CLASSIFICATION
 # ==================================================
 
-def classify_signal_description(
-    description: str
-) -> List[str]:
+
+def classify_signal_description(description: str) -> List[str]:
 
     desc = description.lower()
 
     tags = []
 
     patterns = {
-
         "asi_direct": (
             r"\b("
             r"superintelligence|"
@@ -158,33 +122,13 @@ def classify_signal_description(
             r"artificial general intelligence"
             r")\b"
         ),
-
         "full_autonomy": (
-            r"\b("
-            r"autonomy|"
-            r"autonomous|"
-            r"agent|"
-            r"agentic"
-            r")\b"
+            r"\b(" r"autonomy|" r"autonomous|" r"agent|" r"agentic" r")\b"
         ),
-
         "alignment": (
-            r"\b("
-            r"alignment|"
-            r"safety|"
-            r"oversight|"
-            r"control problem"
-            r")\b"
+            r"\b(" r"alignment|" r"safety|" r"oversight|" r"control problem" r")\b"
         ),
-
-        "open_source": (
-            r"\b("
-            r"open[- ]source|"
-            r"github|"
-            r"huggingface"
-            r")\b"
-        ),
-
+        "open_source": (r"\b(" r"open[- ]source|" r"github|" r"huggingface" r")\b"),
         "novel_paradigm": (
             r"\b("
             r"recombinant|"
@@ -193,7 +137,6 @@ def classify_signal_description(
             r"novel architecture"
             r")\b"
         ),
-
         "risk_indicator": (
             r"\b("
             r"catastrophic|"
@@ -202,8 +145,7 @@ def classify_signal_description(
             r"unaligned|"
             r"loss of control"
             r")\b"
-        )
-
+        ),
     }
 
     for tag, pattern in patterns.items():
@@ -219,6 +161,7 @@ def classify_signal_description(
 # FEATURE VECTOR
 # ==================================================
 
+
 def calculate_feature_vector(
     metadata: Dict[str, Any],
     tags: List[str],
@@ -227,30 +170,18 @@ def calculate_feature_vector(
 ) -> Dict[str, float]:
 
     vector = {
-
         "modularity": 0.0,
-
         "decentralization": 0.0,
-
         "agentic_behavior": 0.0,
-
         "alignment_indicators": 0.0,
-
         "risk_factors": 0.0,
-
     }
 
-    if architecture in (
-        "modular",
-        "layered"
-    ):
+    if architecture in ("modular", "layered"):
 
         vector["modularity"] = 0.8
 
-    if architecture in (
-        "swarm",
-        "federated"
-    ):
+    if architecture in ("swarm", "federated"):
 
         vector["decentralization"] = 1.0
 
@@ -277,13 +208,12 @@ def calculate_feature_vector(
 # SCORING UTILITIES
 # ==================================================
 
+
 def _safe_weight(key: str) -> float:
 
     try:
 
-        value = float(
-            WEIGHTS.get(key, 0.0)
-        )
+        value = float(WEIGHTS.get(key, 0.0))
 
         if not math.isfinite(value):
             return 0.0
@@ -299,37 +229,22 @@ def _safe_weight(key: str) -> float:
 # MAIN CLASSIFIER
 # ==================================================
 
-def classify_and_score(
-    metadata: Dict[str, Any]
-) -> Dict[str, Any]:
 
-    title = str(
-        metadata.get("title") or ""
-    )
+def classify_and_score(metadata: Dict[str, Any]) -> Dict[str, Any]:
 
-    description = str(
-        metadata.get("description") or ""
-    )
+    title = str(metadata.get("title") or "")
 
-    source = str(
-        metadata.get("source") or "unknown"
-    )
+    description = str(metadata.get("description") or "")
 
-    searchable_text = (
-        f"{title} {description}"
-    )
+    source = str(metadata.get("source") or "unknown")
 
-    architecture = classify_architecture(
-        searchable_text
-    )
+    searchable_text = f"{title} {description}"
 
-    autonomy = classify_autonomy(
-        searchable_text
-    )
+    architecture = classify_architecture(searchable_text)
 
-    tags = classify_signal_description(
-        searchable_text
-    )
+    autonomy = classify_autonomy(searchable_text)
+
+    tags = classify_signal_description(searchable_text)
 
     score = 0.0
 
@@ -347,15 +262,11 @@ def classify_and_score(
 
     if autonomy == "full":
 
-        score += _safe_weight(
-            "autonomy_full"
-        )
+        score += _safe_weight("autonomy_full")
 
     elif autonomy == "partial":
 
-        score += _safe_weight(
-            "autonomy_partial"
-        )
+        score += _safe_weight("autonomy_partial")
 
     # --------------------------------------------------
     # ARCHITECTURE SCORING
@@ -363,9 +274,7 @@ def classify_and_score(
 
     if architecture == "modular":
 
-        score += _safe_weight(
-            "architecture_modular"
-        )
+        score += _safe_weight("architecture_modular")
 
     # --------------------------------------------------
     # POPULARITY METADATA
@@ -383,10 +292,7 @@ def classify_and_score(
 
         try:
 
-            stars = max(
-                0,
-                int(metadata.get("stars") or 0)
-            )
+            stars = max(0, int(metadata.get("stars") or 0))
 
         except (TypeError, ValueError):
 
@@ -396,13 +302,7 @@ def classify_and_score(
     # SCORE NORMALIZATION
     # --------------------------------------------------
 
-    score = max(
-        0.0,
-        min(
-            score,
-            float(MAX_SIGNAL_SCORE)
-        )
-    )
+    score = max(0.0, min(score, float(MAX_SIGNAL_SCORE)))
 
     score = round(score, 3)
 
@@ -410,53 +310,26 @@ def classify_and_score(
     # FEATURE EXTRACTION
     # --------------------------------------------------
 
-    features = calculate_feature_vector(
-        metadata,
-        tags,
-        architecture,
-        autonomy
-    )
+    features = calculate_feature_vector(metadata, tags, architecture, autonomy)
 
     # --------------------------------------------------
     # CLASSIFICATION
     # --------------------------------------------------
 
-    signal_type = (
-
-        "precursor"
-
-        if score >= PRECURSOR_SCORE_THRESHOLD
-
-        else "noise"
-
-    )
+    signal_type = "precursor" if score >= PRECURSOR_SCORE_THRESHOLD else "noise"
 
     result = {
-
         "signal_type": signal_type,
-
         "score": score,
-
-        "tags": sorted(
-            set(tags)
-        ),
-
+        "tags": sorted(set(tags)),
         "architecture": architecture,
-
         "autonomy": autonomy,
-
         "features": features,
-
         "contextual_metadata": {
-
             "source": source,
-
             "github_stars": stars,
-
         },
-
         "model_version": "OASIOS-v0.5",
-
     }
 
     log.info(
@@ -465,7 +338,7 @@ def classify_and_score(
         score=score,
         signal_type=signal_type,
         architecture=architecture,
-        autonomy=autonomy
+        autonomy=autonomy,
     )
 
     return result

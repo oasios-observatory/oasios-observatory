@@ -1,11 +1,12 @@
-import json, sqlite3
+import json
+import sqlite3
 from datetime import datetime
-from pathlib import Path
 from oasios.common.db import get_precursor_conn, get_scenario_conn
 from oasios.common.db import DATA_DIR
 import subprocess
 
-DB_PATH = DATA_DIR / "precursor_signals.db"
+DB_PATH = DATA_DIR / "asi_precursors.db"
+
 
 def run_ollama(model: str, prompt: str, temperature: float = 0.3) -> str:
     """Call a local Ollama model via subprocess."""
@@ -16,16 +17,17 @@ def run_ollama(model: str, prompt: str, temperature: float = 0.3) -> str:
             input=prompt.encode("utf-8"),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            timeout=120
+            timeout=120,
         )
         return proc.stdout.decode("utf-8").strip()
     except Exception as e:
         return f"[ERROR] {e}"
 
+
 def build_prompt(signal, scenario):
     """Compact context and instruction prompt."""
     signal_txt = f"{signal['title']}\n{signal['description'][:500]}"
-    scenario_txt = scenario['narrative'][:1200]
+    scenario_txt = scenario["narrative"][:1200]
     prompt = f"""
 You are an AI research analyst. Given:
 
@@ -43,19 +45,23 @@ Return JSON with fields:
 """
     return prompt.strip()
 
+
 def analyze_links(limit=10, model="mistral:7b", min_conf=0.5):
     """Run LLM analysis on top links."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
 
-    links = conn.execute(f"""
+    links = conn.execute(
+        """
         SELECT l.id, l.signal_id, l.scenario_id, l.confidence
         FROM signal_scenario_links l
         LEFT JOIN signal_scenario_analyses a ON a.link_id = l.id
         WHERE a.id IS NULL AND l.confidence >= ?
         ORDER BY l.confidence DESC
         LIMIT ?
-    """, (min_conf, limit)).fetchall()
+    """,
+        (min_conf, limit),
+    ).fetchall()
 
     if not links:
         print("No unreviewed links found.")
@@ -65,20 +71,19 @@ def analyze_links(limit=10, model="mistral:7b", min_conf=0.5):
         for link in links:
             sig = p_conn.execute(
                 "SELECT id, title, description FROM precursor_signals WHERE id=?",
-                (link["signal_id"],)
+                (link["signal_id"],),
             ).fetchone()
             scen = s_conn.execute(
-                "SELECT data FROM scenarios WHERE id=?",
-                (link["scenario_id"],)
+                "SELECT scenario_json FROM scenarios WHERE id=?", (link["scenario_id"],)
             ).fetchone()
 
             if not sig or not scen:
                 continue
 
             try:
-                scen_json = json.loads(scen["data"])
+                scen_json = json.loads(scen["scenario_json"])
                 narrative = scen_json.get("scenario_content", {}).get("narrative", "")
-            except:
+            except (json.JSONDecodeError, KeyError, TypeError):
                 narrative = ""
 
             scenario_obj = {"narrative": narrative}
@@ -87,21 +92,28 @@ def analyze_links(limit=10, model="mistral:7b", min_conf=0.5):
 
             try:
                 result = json.loads(output)
-            except:
-                result = {"explanation": output[:300], "derived_tags": [], "plausibility": None}
+            except (json.JSONDecodeError, TypeError):
+                result = {
+                    "explanation": output[:300],
+                    "derived_tags": [],
+                    "plausibility": None,
+                }
 
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO signal_scenario_analyses
                 (link_id, model, plausibility, derived_tags, explanation, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
-            """, (
-                link["id"],
-                model,
-                result.get("plausibility"),
-                json.dumps(result.get("derived_tags")),
-                result.get("explanation"),
-                datetime.utcnow().isoformat()
-            ))
+            """,
+                (
+                    link["id"],
+                    model,
+                    result.get("plausibility"),
+                    json.dumps(result.get("derived_tags")),
+                    result.get("explanation"),
+                    datetime.utcnow().isoformat(),
+                ),
+            )
             conn.commit()
 
             print(f"✅ Reviewed link {link['id']} ({sig['title'][:40]})")

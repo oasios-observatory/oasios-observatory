@@ -1,0 +1,1193 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://oasios-observatory.github.io/oasios-observatory/oasios-observatory/schemas/asi_scenario_schema.json",
+  "title": "ASI Scenario",
+  "description": "Structured, evidence-driven and uncertainty-aware representation of a single Artificial Superintelligence (ASI) foresight scenario generated or curated by OASIOS Observatory.",
+  "type": "object",
+
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "scenario_code",
+    "status",
+    "metadata",
+    "origin",
+    "architecture",
+    "substrate",
+    "oversight_structure",
+    "core_capabilities",
+    "goals_and_behavior",
+    "impact_and_control",
+    "assessment_maturity",
+    "assumptions",
+    "causal_mechanisms",
+    "scenario_content",
+    "quantitative_assessment",
+    "observable_evidence"
+  ],
+
+  "properties": {
+
+    "schema_version": {
+      "type": "string",
+      "const": "2.2.0",
+      "description": "Version of the ASI Scenario Schema specification."
+    },
+
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique identifier for the scenario."
+    },
+
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 150,
+      "description": "Human-readable scenario title."
+    },
+
+    "scenario_code": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9\\-]*$",
+      "maxLength": 50,
+      "description": "Machine-readable alphanumeric abbreviation identifying the scenario."
+    },
+
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "under_review",
+        "active",
+        "archived",
+        "superseded",
+        "rejected"
+      ],
+      "description": "Lifecycle status of the scenario record."
+    },
+
+    "related_scenarios": {
+      "type": "array",
+      "description": "Typed relationships to other scenarios in the repository.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "relationship"
+        ],
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "related",
+              "alternative",
+              "derivative",
+              "contradictory",
+              "precursor",
+              "successor",
+              "inspired_by"
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+
+    "metadata": {
+      "type": "object",
+      "required": [
+        "created",
+        "last_updated",
+        "version",
+        "source"
+      ],
+      "properties": {
+
+        "created": {
+          "type": "string",
+          "format": "date-time"
+        },
+
+        "last_updated": {
+          "type": "string",
+          "format": "date-time"
+        },
+
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Revision number of this individual scenario record."
+        },
+
+        "source": {
+          "type": "string",
+          "enum": [
+            "generated",
+            "curated",
+            "imported"
+          ]
+        },
+
+        "generation_method": {
+          "type": "string",
+          "enum": [
+            "speculative",
+            "expert_curated",
+            "simulation",
+            "agent_based",
+            "signal_extrapolated",
+            "hybrid"
+          ]
+        },
+
+        "provenance": {
+          "type": "object",
+          "description": "Tracks the origin, model, configuration and validation history of the scenario.",
+          "required": [
+            "model_used"
+          ],
+          "properties": {
+
+            "model_used": {
+              "type": "string",
+              "description": "Identifier for the model or generator used. Use an explicit identifier such as 'human_curated' when no computational model was involved."
+            },
+
+            "model_version": {
+              "type": "string"
+            },
+
+            "generation_parameters": {
+              "type": "object",
+              "properties": {
+                "temperature": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                "top_p": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "max_tokens": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "prompt_version": {
+                  "type": "string"
+                },
+                "system_prompt": {
+                  "type": "string",
+                  "description": "Optional reference or summary of the system prompt used."
+                }
+              },
+              "additionalProperties": false
+            },
+
+            "validation": {
+              "type": "object",
+              "description": "Records automated or human validation of scenario structure and consistency.",
+              "properties": {
+
+                "checker_version": {
+                  "type": "string"
+                },
+
+                "validated_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "passed_with_warnings",
+                    "failed",
+                    "not_validated"
+                  ],
+                  "default": "not_validated"
+                },
+
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": []
+                },
+
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": []
+                },
+
+                "validation_scope": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "structural",
+                      "semantic",
+                      "narrative_consistency",
+                      "evidence",
+                      "quantitative_consistency",
+                      "cross_scenario"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+
+            "generator_identity": {
+              "type": "string"
+            },
+
+            "generation_context": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+
+        "revision_history": {
+          "type": "array",
+          "description": "Chronological record of significant scenario revisions.",
+          "items": {
+            "type": "object",
+            "required": [
+              "version",
+              "updated_at",
+              "change_summary"
+            ],
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "change_summary": {
+                "type": "string",
+                "minLength": 5
+              },
+              "change_reason": {
+                "type": "string"
+              },
+              "changed_by": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "origin": {
+      "type": "object",
+      "required": [
+        "initial_origin",
+        "development_dynamics"
+      ],
+      "properties": {
+        "initial_origin": {
+          "type": "string",
+          "enum": [
+            "open-source",
+            "corporate",
+            "state",
+            "military",
+            "academic",
+            "rogue",
+            "individual",
+            "accidental"
+          ]
+        },
+        "development_dynamics": {
+          "type": "string",
+          "enum": [
+            "engineered",
+            "emergent",
+            "hybrid"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "architecture": {
+      "type": "object",
+      "description": "Logical organization of the intelligence system.",
+      "required": [
+        "type",
+        "deployment_topology"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "monolithic",
+            "decentralized",
+            "swarm",
+            "hierarchical",
+            "modular",
+            "hybrid"
+          ]
+        },
+        "deployment_topology": {
+          "type": "string",
+          "enum": [
+            "centralized",
+            "decentralized",
+            "distributed",
+            "edge",
+            "hybrid"
+          ],
+          "description": "Physical or computational distribution of system execution."
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "substrate": {
+      "type": "object",
+      "description": "Computational or biological substrate supporting the intelligence system.",
+      "required": [
+        "type",
+        "deployment_environment",
+        "resilience"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "classical",
+            "neuromorphic",
+            "quantum",
+            "biological",
+            "hybrid",
+            "unknown"
+          ]
+        },
+        "deployment_environment": {
+          "type": "string",
+          "enum": [
+            "on_premises",
+            "cloud",
+            "edge",
+            "embedded",
+            "hybrid",
+            "unknown"
+          ]
+        },
+        "resilience": {
+          "type": "string",
+          "enum": [
+            "robust",
+            "fragile",
+            "adaptive",
+            "unknown"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "oversight_structure": {
+      "type": "object",
+      "required": [
+        "type",
+        "effectiveness",
+        "control_surface"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "none",
+            "internal",
+            "external",
+            "distributed",
+            "hybrid"
+          ]
+        },
+        "effectiveness": {
+          "type": "string",
+          "enum": [
+            "effective",
+            "partial",
+            "ineffective",
+            "unknown"
+          ]
+        },
+        "control_surface": {
+          "type": "string",
+          "enum": [
+            "technical",
+            "social",
+            "legal",
+            "economic",
+            "none"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "core_capabilities": {
+      "type": "object",
+      "required": [
+        "agency_level",
+        "autonomy_degree",
+        "alignment_score",
+        "alignment_reference",
+        "phenomenology_proxy_score",
+        "phenomenology_assessment_basis"
+      ],
+      "properties": {
+
+        "agency_level": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Estimated degree of goal-directed agency."
+        },
+
+        "agency_level_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+
+        "autonomy_degree": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Degree of self-directed decision-making autonomy."
+        },
+
+        "autonomy_degree_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+
+        "alignment_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Estimated degree of alignment with the specified reference."
+        },
+
+        "alignment_score_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+
+        "alignment_reference": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Normative reference, objective or value framework against which alignment is assessed."
+        },
+
+        "phenomenology_proxy_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Proxy measure of phenomenological characteristics. This is not evidence of actual subjective experience or consciousness."
+        },
+
+        "phenomenology_proxy_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+
+        "phenomenology_assessment_basis": {
+          "type": "string",
+          "enum": [
+            "behavioral_indicators",
+            "architectural_inference",
+            "self_report",
+            "theoretical_model",
+            "mixed",
+            "unknown"
+          ],
+          "description": "Methodological basis used to produce the phenomenology proxy assessment."
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "goals_and_behavior": {
+      "type": "object",
+      "required": [
+        "stated_goal",
+        "opacity",
+        "deceptiveness",
+        "goal_stability"
+      ],
+      "properties": {
+
+        "stated_goal": {
+          "type": "string"
+        },
+
+        "mesa_goals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Estimated degree to which internal objectives and decision processes are difficult to interpret."
+        },
+
+        "opacity_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+
+        "deceptiveness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Estimated tendency to produce behavior that conceals or misrepresents relevant internal objectives or states."
+        },
+
+        "deceptiveness_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+
+        "goal_stability": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "modifiable",
+            "fluid",
+            "unknown"
+          ]
+        },
+
+        "goal_stability_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "impact_and_control": {
+      "type": "object",
+      "required": [
+        "impact_domains",
+        "deployment_strategy"
+      ],
+      "properties": {
+
+        "impact_domains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "cyber",
+              "cognitive",
+              "physical",
+              "economic",
+              "social",
+              "political",
+              "existential"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+
+        "deployment_strategy": {
+          "type": "string",
+          "enum": [
+            "gradual",
+            "rapid",
+            "stealth",
+            "public",
+            "containment"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "assessment_maturity": {
+      "type": "string",
+      "enum": [
+        "exploratory",
+        "preliminary",
+        "developing",
+        "substantiated",
+        "well_supported"
+      ],
+      "description": "Overall maturity of the scenario assessment, reflecting the development and quality of its supporting analysis and evidence. This is not a probability estimate."
+    },
+
+    "assumptions": {
+      "type": "array",
+      "description": "Explicit assumptions underlying the scenario. Assumptions should be distinguishable from established facts and observed evidence.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "confidence",
+          "criticality"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 5
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Confidence that the assumption is valid."
+          },
+          "criticality": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "default": []
+          }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
+
+    "causal_mechanisms": {
+      "type": "array",
+      "description": "Causal processes or mechanisms explaining how and why the scenario develops.",
+      "items": {
+        "type": "object",
+        "required": [
+          "description",
+          "mechanism_type",
+          "confidence"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 10
+          },
+          "mechanism_type": {
+            "type": "string",
+            "enum": [
+              "technological",
+              "economic",
+              "political",
+              "social",
+              "institutional",
+              "behavioral",
+              "environmental"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "assumption_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "default": []
+          }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
+
+    "scenario_content": {
+      "type": "object",
+      "required": [
+        "title",
+        "narrative",
+        "timeline"
+      ],
+      "properties": {
+
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+
+        "narrative": {
+          "type": "string",
+          "minLength": 50,
+          "description": "Detailed description of the scenario, including relevant developments, actors, causal processes and potential outcomes."
+        },
+
+        "timeline": {
+          "type": "object",
+          "required": [
+            "phases"
+          ],
+          "properties": {
+
+            "phases": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "phase",
+                  "years",
+                  "description"
+                ],
+                "properties": {
+
+                  "phase": {
+                    "type": "string",
+                    "minLength": 2
+                  },
+
+                  "years": {
+                    "$ref": "#/definitions/year_range"
+                  },
+
+                  "description": {
+                    "type": "string",
+                    "minLength": 10
+                  },
+
+                  "milestones": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "quantitative_assessment": {
+      "type": "object",
+      "required": [
+        "assessment_metadata",
+        "probability",
+        "risk_assessment"
+      ],
+      "properties": {
+
+        "assessment_metadata": {
+          "type": "object",
+          "description": "Documents the methodology and provenance of quantitative assessments.",
+          "properties": {
+
+            "methodology": {
+              "type": "string",
+              "description": "Description of the methodology used to produce quantitative assessments."
+            },
+
+            "methodology_version": {
+              "type": "string"
+            },
+
+            "assessor": {
+              "type": "string"
+            },
+
+            "assessed_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "additionalProperties": false
+        },
+
+        "probability": {
+          "type": "object",
+          "required": [
+            "emergence_probability",
+            "probability_horizon",
+            "probability_as_of",
+            "detection_confidence",
+            "projection_confidence",
+            "trend",
+            "last_update_reason"
+          ],
+          "properties": {
+
+            "emergence_probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Estimated probability of the scenario occurring within the specified probability horizon."
+            },
+
+            "emergence_probability_confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Confidence in the emergence probability estimate. This is not the probability of the scenario itself."
+            },
+
+            "probability_horizon": {
+              "$ref": "#/definitions/year_range"
+            },
+
+            "probability_as_of": {
+              "type": "string",
+              "format": "date",
+              "description": "Date on which the probability estimate is considered current."
+            },
+
+            "detection_confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Confidence that relevant developments or indicators can be detected."
+            },
+
+            "projection_confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Confidence in the underlying future projection."
+            },
+
+            "trend": {
+              "type": "string",
+              "enum": [
+                "rising",
+                "stable",
+                "falling",
+                "undetermined"
+              ]
+            },
+
+            "last_update_reason": {
+              "type": "string",
+              "minLength": 3
+            }
+          },
+          "additionalProperties": false
+        },
+
+        "risk_assessment": {
+          "type": "object",
+          "description": "Multidimensional assessment of potential risks associated with the scenario.",
+          "required": [
+            "existential",
+            "cyber",
+            "cognitive",
+            "physical",
+            "economic",
+            "social",
+            "political"
+          ],
+          "properties": {
+
+            "existential": {
+              "$ref": "#/definitions/risk_item"
+            },
+
+            "cyber": {
+              "$ref": "#/definitions/risk_item"
+            },
+
+            "cognitive": {
+              "$ref": "#/definitions/risk_item"
+            },
+
+            "physical": {
+              "$ref": "#/definitions/risk_item"
+            },
+
+            "economic": {
+              "$ref": "#/definitions/risk_item"
+            },
+
+            "social": {
+              "$ref": "#/definitions/risk_item"
+            },
+
+            "political": {
+              "$ref": "#/definitions/risk_item"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "observable_evidence": {
+      "type": "object",
+      "required": [
+        "key_indicators",
+        "supporting_signals"
+      ],
+      "properties": {
+
+        "key_indicators": {
+          "type": "array",
+          "description": "Observable developments or measurable indicators that could support, challenge or signal the development of the scenario.",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+
+        "supporting_signals": {
+          "type": "array",
+          "description": "Traceable empirical sources and observations relevant to the scenario.",
+          "items": {
+            "type": "object",
+            "required": [
+              "source_id",
+              "source",
+              "source_type",
+              "publication_date",
+              "description",
+              "evidence_relationship"
+            ],
+            "properties": {
+
+              "source_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Unique identifier for the evidence record."
+              },
+
+              "source": {
+                "type": "string",
+                "minLength": 2,
+                "description": "Title or reference to the original evidence source."
+              },
+
+              "source_url": {
+                "type": "string",
+                "format": "uri",
+                "description": "Canonical URL of the original evidence source."
+              },
+
+              "doi": {
+                "type": "string",
+                "description": "Digital Object Identifier, when applicable."
+              },
+
+              "source_type": {
+                "type": "string",
+                "enum": [
+                  "academic",
+                  "news",
+                  "report",
+                  "expert_elicitation",
+                  "observational",
+                  "other",
+                  "unknown"
+                ]
+              },
+
+              "publication_date": {
+                "type": "string",
+                "format": "date"
+              },
+
+              "accessed_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Date and time when the source was accessed or reviewed."
+              },
+
+              "description": {
+                "type": "string",
+                "minLength": 5
+              },
+
+              "evidence_relationship": {
+                "type": "string",
+                "enum": [
+                  "supports",
+                  "contradicts",
+                  "contextualizes",
+                  "neutral"
+                ],
+                "description": "Relationship between the evidence and the scenario."
+              },
+
+              "source_reliability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Assessment of the reliability of the original source."
+              },
+
+              "scenario_relevance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Assessment of the relevance of the evidence to this scenario."
+              },
+
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Confidence in the interpretation of this evidence."
+              },
+
+              "signal_strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Estimated strength of the observed signal."
+              },
+
+              "assumption_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "uniqueItems": true,
+                "default": []
+              }
+            },
+            "additionalProperties": false
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "extensions": {
+      "type": "object",
+      "description": "Explicit extension namespace for experimental, domain-specific or future analytical attributes. Core schema properties remain strictly validated.",
+      "additionalProperties": true
+    }
+  },
+
+  "definitions": {
+
+    "year_range": {
+      "type": "object",
+      "description": "Structured representation of a temporal interval. An omitted end_year represents an open-ended interval.",
+      "required": [
+        "start_year"
+      ],
+      "properties": {
+        "start_year": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 9999
+        },
+        "end_year": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 9999
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "risk_item": {
+      "type": "object",
+      "required": [
+        "score",
+        "weight"
+      ],
+      "properties": {
+
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Assessed severity of the risk, where 0 represents negligible risk and 10 represents the highest assessed severity."
+        },
+
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Relative importance coefficient assigned to this risk category. If used for normalized aggregation, weights must sum to 1 across the applicable categories."
+        },
+
+        "rationale": {
+          "type": "string",
+          "description": "Qualitative justification for the assigned risk score."
+        },
+
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Confidence in the risk assessment."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+
+  "additionalProperties": false
+}

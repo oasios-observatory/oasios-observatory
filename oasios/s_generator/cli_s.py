@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # oasios/s_generator/cli_s.py
-
-"""CLI entrypoint for speculative ASI scenario generation."""
+"""CLI entrypoint for speculative_mini_v1_1.txt ASI scenario generation."""
 
 from typing import Annotated
 
@@ -15,7 +14,7 @@ from oasios.s_generator.core_s import (
 )
 
 app = typer.Typer(
-    help="Generate speculative ASI scenarios using the OASIOS pipeline.",
+    help="Generate speculative_mini_v1_1.txt ASI scenarios using the OASIOS pipeline.",
     no_args_is_help=False,
 )
 

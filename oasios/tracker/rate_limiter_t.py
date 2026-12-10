@@ -22,9 +22,7 @@ class RequestBudgetManager:
 
     def __init__(self, limits=None):
 
-        self.limits = dict(
-            limits or DEFAULT_RATE_LIMITS
-        )
+        self.limits = dict(limits or DEFAULT_RATE_LIMITS)
 
         self.last_request_time = defaultdict(float)
 

@@ -52,17 +52,11 @@ class ScenarioInterface:
 
             return {}
 
-        epsilon = float(
-            group.get("emergence_index_epsilon") or 0
-        )
+        epsilon = float(group.get("emergence_index_epsilon") or 0)
 
-        kappa = float(
-            group.get("coherence_kappa") or 0
-        )
+        kappa = float(group.get("coherence_kappa") or 0)
 
-        xi = float(
-            group.get("cross_domain_span_xi") or 0
-        )
+        xi = float(group.get("cross_domain_span_xi") or 0)
 
         primary_type = group.get(
             "primary_type",
@@ -79,65 +73,38 @@ class ScenarioInterface:
 
             if not 0 <= value <= 1:
 
-                raise ValueError(
-                    f"Invalid group metric: {name}={value}"
-                )
+                raise ValueError(f"Invalid group metric: {name}={value}")
 
         # Scenario variables.
 
-        trajectory_magnitude = (
-            epsilon * 0.7
-            + xi * 0.3
-        )
+        trajectory_magnitude = epsilon * 0.7 + xi * 0.3
 
         trajectory_speed = epsilon * 10
 
         systemic_risk = xi * (1 - kappa)
 
         transition_type = (
-            "Continuous_Growth"
-            if kappa > 0.7
-            else "Discontinuity_Potential"
+            "Continuous_Growth" if kappa > 0.7 else "Discontinuity_Potential"
         )
 
         seed = {
-
             "seed_id": f"SCENARIO-{group_id[:8]}",
-
             "source_group_id": group_id,
-
             "core_stressor": primary_type,
-
             "scenario_variables": {
-
-                "V1_Transition_Magnitude": round(
-                    trajectory_magnitude, 3
-                ),
-
-                "V2_Transition_Speed": round(
-                    trajectory_speed, 2
-                ),
-
-                "V3_Systemic_Risk_Index": round(
-                    systemic_risk, 3
-                ),
-
+                "V1_Transition_Magnitude": round(trajectory_magnitude, 3),
+                "V2_Transition_Speed": round(trajectory_speed, 2),
+                "V3_Systemic_Risk_Index": round(systemic_risk, 3),
                 "V4_Transition_Type": transition_type,
-
                 "V5_Dominant_Capability_Theme": (
                     self._get_capability_theme(primary_type)
                 ),
             },
-
             "source_metrics": {
-
                 "emergence_index_epsilon": epsilon,
-
                 "coherence_kappa": kappa,
-
                 "cross_domain_span_xi": xi,
             },
-
             "governance_note": (
                 "Hypothetical scenario initialization. "
                 "Metrics represent heuristic research indicators, "
@@ -164,18 +131,10 @@ class ScenarioInterface:
     def _get_capability_theme(primary_type: str) -> str:
 
         mapping = {
-
-            "structural":
-                "C2_Manipulation_and_Tooling_Control",
-
-            "behavioral":
-                "C4_Autonomy_and_Sustained_Pursuit",
-
-            "temporal":
-                "D1_Innovation_Acceleration_Pacing",
-
-            "unknown":
-                "C5_Social_and_Ecological_Interaction",
+            "structural": "C2_Manipulation_and_Tooling_Control",
+            "behavioral": "C4_Autonomy_and_Sustained_Pursuit",
+            "temporal": "D1_Innovation_Acceleration_Pacing",
+            "unknown": "C5_Social_and_Ecological_Interaction",
         }
 
         return mapping.get(

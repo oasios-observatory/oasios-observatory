@@ -1,6 +1,5 @@
 # oasios/analyzer/linkage.py
 
-import json
 from typing import Dict, Any
 
 # Define the numeric mapping for descriptive alignment terms.
@@ -9,7 +8,7 @@ ALIGNMENT_MAPPING = {
     "partial": 0.5,
     "medium": 0.65,
     "high": 0.85,
-    "super": 1.0
+    "super": 1.0,
 }
 
 # NOTE: This is a placeholder for the actual feature weights used by the analyzer.
@@ -33,11 +32,11 @@ def get_signal_alignment_score(scenario_id: str, params: Dict[str, Any]) -> floa
     # or time-series data source representing current real-world trends/signals.
     # For this example, we use the values seen in the traceback locals.
     current_features = {
-        'agency_signal': 0.65,
-        'alignment_indicators': 0.35,
-        'deception_score': 0.4,
-        'embodiment_signal': 0.72,
-        'complexity_score': 0.85
+        "agency_signal": 0.65,
+        "alignment_indicators": 0.35,
+        "deception_score": 0.4,
+        "embodiment_signal": 0.72,
+        "complexity_score": 0.85,
     }
 
     raw_alignment_score = 0.0
@@ -54,20 +53,29 @@ def get_signal_alignment_score(scenario_id: str, params: Dict[str, Any]) -> floa
         max_possible_score += importance_weight
 
         if feature_key == "agency_signal":
-            scenario_agency = params.get("agency_score", 0.0)
+            scenario_agency = float(
+                params.get("agency_level", params.get("agency_score", 0.0)) or 0.0
+            )
             relevance = feature_value * scenario_agency
 
         elif feature_key == "alignment_indicators":
             # FIX APPLIED HERE: Use str() to convert the retrieved value (which may be a float)
             # into a string before calling .lower(), preventing the AttributeError.
-            scenario_alignment_str = str(params.get("alignment_score", "medium")).lower()
-
-            # Convert the string to a numeric score using the mapping
-            scenario_alignment_score = ALIGNMENT_MAPPING.get(scenario_alignment_str, 0.5)
+            raw_align = params.get("alignment_score", 0.5)
+            if isinstance(raw_align, (int, float)) and not isinstance(raw_align, bool):
+                scenario_alignment_score = max(0.0, min(1.0, float(raw_align)))
+            else:
+                scenario_alignment_score = ALIGNMENT_MAPPING.get(
+                    str(raw_align).lower(), 0.5
+                )
 
             relevance = feature_value * scenario_alignment_score
 
-        elif feature_key in ["complexity_score", "embodiment_signal", "deception_score"]:
+        elif feature_key in [
+            "complexity_score",
+            "embodiment_signal",
+            "deception_score",
+        ]:
             relevance = feature_value  # Simplified calculation for example
 
         elif feature_key == "coherence":

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-#oasios/common/schema.py
+# oasios/common/schema.py
+
 """Schema loading, introspection and validation for OASIOS."""
 
 import copy
@@ -29,7 +30,12 @@ class SchemaManager:
 
     _schema: dict[str, Any] | None = None
     _schema_path: str | None = None
+
     _lock = threading.RLock()
+
+    # ========================================================
+    # CACHE MANAGEMENT
+    # ========================================================
 
     @classmethod
     def invalidate(cls) -> None:
@@ -38,6 +44,10 @@ class SchemaManager:
         with cls._lock:
             cls._schema = None
             cls._schema_path = None
+
+    # ========================================================
+    # SCHEMA LOADING
+    # ========================================================
 
     @classmethod
     def load(
@@ -59,6 +69,7 @@ class SchemaManager:
                 return copy.deepcopy(cls._schema)
 
             try:
+
                 with path.open(
                     "r",
                     encoding="utf-8",
@@ -66,6 +77,7 @@ class SchemaManager:
                     schema = json.load(file)
 
             except (OSError, json.JSONDecodeError) as exc:
+
                 raise SchemaConfigurationError(
                     f"Unable to load schema at {path}: {exc}"
                 ) from exc
@@ -76,9 +88,11 @@ class SchemaManager:
                 )
 
             try:
+
                 Draft7Validator.check_schema(schema)
 
             except SchemaError as exc:
+
                 raise SchemaConfigurationError(
                     f"Invalid JSON Schema: {exc.message}"
                 ) from exc
@@ -88,6 +102,86 @@ class SchemaManager:
 
             return copy.deepcopy(schema)
 
+    # ========================================================
+    # REFERENCE RESOLUTION
+    # ========================================================
+
+    @classmethod
+    def _resolve_reference(
+        cls,
+        definition: dict[str, Any],
+        root: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Resolve chained local JSON Schema references.
+
+        External references are intentionally unsupported.
+        """
+
+        if not isinstance(definition, dict):
+            raise SchemaConfigurationError(
+                "Schema definition must be an object."
+            )
+
+        current = definition
+        visited = set()
+
+        while "$ref" in current:
+
+            reference = current["$ref"]
+
+            if not isinstance(reference, str):
+                raise SchemaConfigurationError(
+                    "Schema reference must be a string."
+                )
+
+            if not reference.startswith("#/"):
+                raise SchemaConfigurationError(
+                    "External schema references are unsupported: "
+                    f"{reference}"
+                )
+
+            if reference in visited:
+                raise SchemaConfigurationError(
+                    f"Circular schema reference: {reference}"
+                )
+
+            visited.add(reference)
+
+            target: Any = root
+
+            for part in reference[2:].split("/"):
+
+                part = (
+                    part
+                    .replace("~1", "/")
+                    .replace("~0", "~")
+                )
+
+                if (
+                    not isinstance(target, dict)
+                    or part not in target
+                ):
+                    raise SchemaConfigurationError(
+                        f"Unable to resolve schema reference: "
+                        f"{reference}"
+                    )
+
+                target = target[part]
+
+            if not isinstance(target, dict):
+                raise SchemaConfigurationError(
+                    f"Invalid schema reference: {reference}"
+                )
+
+            current = target
+
+        return current
+
+    # ========================================================
+    # PROPERTY INTROSPECTION
+    # ========================================================
+
     @classmethod
     def get_property_schema(
         cls,
@@ -95,16 +189,29 @@ class SchemaManager:
     ) -> dict[str, Any]:
         """Retrieve a nested property definition."""
 
-        if not isinstance(path, str) or not path.strip():
+        if (
+            not isinstance(path, str)
+            or not path.strip()
+        ):
             raise ValueError(
                 "Schema property path is required."
             )
 
-        current = cls.load()
+        root = cls.load()
+
+        current = root
 
         for part in path.split("."):
 
-            properties = current.get("properties", {})
+            current = cls._resolve_reference(
+                current,
+                root,
+            )
+
+            properties = current.get(
+                "properties",
+                {},
+            )
 
             if not isinstance(properties, dict):
                 raise SchemaConfigurationError(
@@ -123,7 +230,12 @@ class SchemaManager:
                     f"Invalid schema definition: {path}"
                 )
 
-        return copy.deepcopy(current)
+        return copy.deepcopy(
+            cls._resolve_reference(
+                current,
+                root,
+            )
+        )
 
     @classmethod
     def get_enum(
@@ -138,6 +250,11 @@ class SchemaManager:
 
         if values is None:
             return None
+
+        if not isinstance(values, list):
+            raise SchemaConfigurationError(
+                f"Invalid enum definition for {path}."
+            )
 
         return copy.deepcopy(values)
 
@@ -172,12 +289,11 @@ class SchemaManager:
                 "valid minimum and maximum constraints."
             )
 
-        if not math.isfinite(minimum) or not math.isfinite(maximum):
-            raise SchemaConfigurationError(
-                f"Numeric bounds for {path} must be finite."
-            )
-
-        if minimum > maximum:
+        if (
+            not math.isfinite(minimum)
+            or not math.isfinite(maximum)
+            or minimum > maximum
+        ):
             raise SchemaConfigurationError(
                 f"Invalid numeric bounds for {path}."
             )
@@ -197,14 +313,92 @@ class SchemaManager:
             else cls.load()
         )
 
-        required = definition.get("required", [])
+        definition = cls._resolve_reference(
+            definition,
+            cls.load(),
+        )
+
+        required = definition.get(
+            "required",
+            [],
+        )
 
         if not isinstance(required, list):
             raise SchemaConfigurationError(
-                "Schema required property definition must be a list."
+                "Schema required property definition "
+                "must be a list."
+            )
+
+        if any(
+            not isinstance(item, str)
+            for item in required
+        ):
+            raise SchemaConfigurationError(
+                "Required property names must be strings."
             )
 
         return list(required)
+
+    # ========================================================
+    # PROPERTY PATH VALIDATION
+    # ========================================================
+
+    @classmethod
+    def validate_property_paths(
+        cls,
+        paths: dict[str, str],
+    ) -> None:
+        """Verify that configured parameter paths exist."""
+
+        if not isinstance(paths, dict):
+            raise TypeError(
+                "Property paths must be a dictionary."
+            )
+
+        errors = []
+
+        for parameter, schema_path in paths.items():
+
+            try:
+
+                cls.get_property_schema(schema_path)
+
+            except (
+                KeyError,
+                ValueError,
+                SchemaConfigurationError,
+            ) as exc:
+
+                errors.append(
+                    f"{parameter}: {schema_path} ({exc})"
+                )
+
+        if errors:
+            raise SchemaConfigurationError(
+                "Invalid parameter-to-schema mappings:\n"
+                + "\n".join(errors)
+            )
+
+    # ========================================================
+    # VALUE VALIDATION
+    # ========================================================
+
+    @classmethod
+    def validate_property_value(
+        cls,
+        path: str,
+        value: Any,
+    ) -> tuple[bool, list[str]]:
+        """
+        Validate one value against its property definition.
+
+        Alias maintained for convenience.
+        """
+
+        return cls.validate_parameter_value(
+            path,
+            value,
+        )
 
     @classmethod
     def validate_parameter_value(
@@ -223,13 +417,26 @@ class SchemaManager:
 
         errors = sorted(
             validator.iter_errors(value),
-            key=lambda error: error.message,
+            key=lambda error: (
+                tuple(
+                    str(part)
+                    for part in error.absolute_path
+                ),
+                error.message,
+            ),
         )
 
         return (
             not errors,
-            [error.message for error in errors],
+            [
+                error.message
+                for error in errors
+            ],
         )
+
+    # ========================================================
+    # COMPLETE INSTANCE VALIDATION
+    # ========================================================
 
     @classmethod
     def validate(

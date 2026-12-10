@@ -3,7 +3,7 @@
 # oasios/common/llm_client.py
 
 """
-Ollama client for OASIOS speculative ASI scenario generation.
+Ollama client for OASIOS speculative_mini_v1_1.txt ASI scenario generation.
 
 Features:
 - Authoritative scenario prompt construction.
@@ -11,8 +11,13 @@ Features:
 - Independent output capture.
 - Multiple Ollama model fallback.
 - Controlled same-model narrative revision.
+- Authoritative context preservation during revision.
 - Narrative completeness validation.
-- Duplicate-word detection.
+- Unicode-aware word counting.
+- Unicode normalization.
+- Adjacent duplicate detection.
+- Conservative fragment-corruption detection.
+- Repetitive sentence detection.
 - Subprocess timeout management.
 - Process-group cleanup.
 - Structured logging.
@@ -31,6 +36,7 @@ import signal
 import subprocess
 import threading
 import time
+import unicodedata
 
 from typing import Any
 
@@ -57,7 +63,74 @@ PROCESS_CLEANUP_TIMEOUT = 5
 
 STREAM_OUTPUT = True
 
+MAX_DUPLICATE_WORDS = 5
+MAX_REPEATED_SENTENCES = 2
+
+# Conservative fragment detection.
+MIN_FRAGMENT_LENGTH = 2
+MAX_FRAGMENT_LENGTH = 4
+
+# Common legitimate English words that can prefix
+# other legitimate words.
+COMMON_PREFIX_WORDS = {
+    "a",
+    "al",
+    "an",
+    "as",
+    "at",
+    "be",
+    "by",
+    "co",
+    "con",
+    "de",
+    "do",
+    "ex",
+    "go",
+    "he",
+    "if",
+    "in",
+    "is",
+    "it",
+    "me",
+    "my",
+    "no",
+    "of",
+    "on",
+    "or",
+    "our",
+    "out",
+    "pre",
+    "re",
+    "so",
+    "the",
+    "to",
+    "up",
+    "us",
+    "we",
+    "new",
+    "old",
+    "one",
+    "two",
+    "all",
+    "and",
+    "are",
+    "can",
+    "for",
+    "not",
+    "now",
+    "was",
+    "why",
+    "who",
+    "with",
+    "system",
+    "data",
+    "model",
+    "human",
+    "world",
+}
+
 AVAILABLE_MODELS = [
+    ("qwen3:4b", LLM_TIMEOUT),
     ("llama3:8b", LLM_TIMEOUT),
     ("llama3:latest", LLM_TIMEOUT),
     ("gemma:latest", LLM_TIMEOUT),
@@ -72,7 +145,7 @@ AVAILABLE_MODELS = [
 SYSTEM_PROMPT = """
 You are an analytical foresight scenario generator for OASIOS.
 
-Produce a technically coherent speculative ASI scenario
+Produce a technically coherent speculative_mini_v1_1.txt ASI scenario
 using the supplied authoritative parameters and timeline.
 
 The supplied scenario specification is the sole authoritative
@@ -95,6 +168,7 @@ Never:
 - Invent additional goals.
 - Contradict the supplied scenario specification.
 - Invent missing parameter values.
+- Invent historical events.
 
 Every significant development must be traceable to
 the supplied parameters, key indicators, or timeline.
@@ -110,6 +184,8 @@ Autonomy describes independence in decision-making.
 Agency describes the capacity to influence the environment.
 
 These are separate dimensions.
+
+Never confuse their numerical values.
 
 Explain both according to their supplied values.
 
@@ -178,6 +254,12 @@ Opacity describes limitations in observability.
 Deceptiveness describes the potential for misleading behavior.
 
 These are different dimensions.
+
+Low opacity indicates comparatively greater observability.
+
+High opacity indicates greater limitations in observability.
+
+Low deceptiveness does not establish deceptive behavior.
 
 Do not infer concealed actions unless supported by
 the supplied parameters and deployment strategy.
@@ -289,6 +371,7 @@ Avoid generic statements such as:
 - significant implications
 - transformative potential
 - continued evolution
+- the world began to adapt
 
 Prefer specific consequences and mechanisms.
 
@@ -336,7 +419,6 @@ Every section must contribute to the specific scenario.
 Produce a coherent analytical foresight narrative.
 
 Target length: 550-650 words.
-
 Acceptable length: 350-900 words.
 
 Use professional foresight language.
@@ -357,6 +439,17 @@ Do not explain your methodology.
 Do not merely describe parameters.
 
 Explain how parameters shape outcomes.
+
+Before completing the response, check that:
+
+- Words are complete and correctly formed.
+- No obvious partial-word corruption exists.
+- No accidental adjacent word duplication exists.
+- The timeline remains chronological.
+- Parameter meanings remain distinct.
+- No unsupported historical events are introduced.
+
+Return ONLY the scenario narrative.
 """.strip()
 
 
@@ -376,13 +469,13 @@ Requirements:
 - Preserve the exact timeline.
 - Explicitly reflect the deployment strategy.
 - Explain causal relationships.
-- For each major parameter, describe at least one
-  observable consequence.
+- For each major parameter, describe observable consequences.
 - Focus on mechanisms and outcomes rather than
   repeating metric values.
 - Distinguish autonomy from agency.
 - Distinguish opacity from deceptiveness.
 - Reflect oversight effectiveness accurately.
+- Avoid unsupported historical events.
 - Avoid unsupported capability increases.
 - Target 550-650 words.
 
@@ -394,13 +487,256 @@ Write ONLY the scenario narrative.
 # EXCEPTIONS
 # =============================================================
 
+
 class LLMGenerationError(RuntimeError):
     """Raised when narrative generation fails."""
 
 
 # =============================================================
+# TEXT NORMALIZATION
+# =============================================================
+
+WORD_PATTERN = re.compile(
+    r"[^\W_]+(?:['’\-][^\W_]+)*",
+    flags=re.UNICODE,
+)
+
+SENTENCE_PATTERN = re.compile(r"(?<=[.!?])\s+")
+
+
+def _normalize_text(text: str) -> str:
+    """
+    Normalize generated text.
+
+    Handles:
+    - Unicode normalization.
+    - UTF-8 BOM.
+    - Zero-width spaces.
+    - Windows and legacy newline formats.
+    """
+
+    if not isinstance(text, str):
+        return ""
+
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    text = re.sub(
+        r"^Thinking\.\.\.\n.*?\n\.\.\.done thinking\.\n*",
+        "",
+        text,
+        flags=re.DOTALL,
+    )
+
+    text = unicodedata.normalize(
+        "NFC",
+        text,
+    )
+
+    return (
+        text.replace("\ufeff", "")
+        .replace("\u200b", "")
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+    )
+
+
+def _extract_words(text: str) -> list[str]:
+    """Extract Unicode-aware words."""
+
+    normalized = _normalize_text(text)
+
+    return WORD_PATTERN.findall(normalized)
+
+
+# =============================================================
+# WORD COUNTING
+# =============================================================
+
+
+def _count_words(text: str) -> int:
+    """Count Unicode-aware narrative words."""
+
+    return len(_extract_words(text))
+
+
+# =============================================================
+# DUPLICATE DETECTION
+# =============================================================
+
+
+def _count_adjacent_duplicates(
+    text: str,
+) -> int:
+    """Detect immediately repeated words."""
+
+    words = [word.casefold() for word in _extract_words(text)]
+
+    return sum(
+        first == second
+        for first, second in zip(
+            words,
+            words[1:],
+        )
+    )
+
+
+def _count_fragment_duplicates(
+    text: str,
+) -> int:
+    """
+    Conservatively detect potential partial-word corruption.
+
+    A short token that prefixes the following token
+    is suspicious only when it is not a common legitimate
+    English word.
+
+    This remains a heuristic, not definitive linguistic
+    corruption detection.
+    """
+
+    words = [word.casefold() for word in _extract_words(text)]
+
+    count = 0
+
+    for first, second in zip(
+        words,
+        words[1:],
+    ):
+
+        if not (MIN_FRAGMENT_LENGTH <= len(first) <= MAX_FRAGMENT_LENGTH):
+            continue
+
+        if first in COMMON_PREFIX_WORDS:
+            continue
+
+        if len(second) <= len(first):
+            continue
+
+        if second.startswith(first):
+
+            count += 1
+
+    return count
+
+
+def _count_repeated_sentences(
+    text: str,
+) -> int:
+    """Detect repeated complete sentences."""
+
+    normalized = _normalize_text(text)
+
+    sentences = SENTENCE_PATTERN.split(normalized)
+
+    seen = set()
+    duplicates = 0
+
+    for sentence in sentences:
+
+        sentence = sentence.strip()
+
+        if len(sentence) < 25:
+            continue
+
+        normalized_sentence = re.sub(
+            r"\s+",
+            " ",
+            sentence.casefold(),
+        )
+
+        if normalized_sentence in seen:
+
+            duplicates += 1
+
+        else:
+
+            seen.add(normalized_sentence)
+
+    return duplicates
+
+
+# =============================================================
+# OUTPUT VALIDATION
+# =============================================================
+
+
+def _validate_output(
+    text: str,
+) -> tuple[bool, str]:
+    """
+    Validate narrative completeness and basic quality.
+
+    Returns:
+        (valid, validation_error)
+    """
+
+    if not isinstance(text, str) or not text.strip():
+
+        return (
+            False,
+            "Generated narrative is empty.",
+        )
+
+    normalized = _normalize_text(text)
+
+    words = _count_words(normalized)
+
+    if words < MIN_OUTPUT_WORDS:
+
+        return (
+            False,
+            (
+                f"Output too short: {words} words. "
+                f"Minimum required: {MIN_OUTPUT_WORDS}."
+            ),
+        )
+
+    if words > MAX_OUTPUT_WORDS:
+
+        return (
+            False,
+            (
+                f"Output too long: {words} words. "
+                f"Maximum allowed: {MAX_OUTPUT_WORDS}."
+            ),
+        )
+
+    adjacent_duplicates = _count_adjacent_duplicates(normalized)
+
+    if adjacent_duplicates > MAX_DUPLICATE_WORDS:
+
+        return (
+            False,
+            ("Excessive adjacent repeated words: " f"{adjacent_duplicates}."),
+        )
+
+    fragment_duplicates = _count_fragment_duplicates(normalized)
+
+    if fragment_duplicates > 0:
+
+        return (
+            False,
+            (
+                "Potential character-level word corruption: "
+                f"{fragment_duplicates} suspicious fragments."
+            ),
+        )
+
+    repeated_sentences = _count_repeated_sentences(normalized)
+
+    if repeated_sentences > MAX_REPEATED_SENTENCES:
+
+        return (
+            False,
+            ("Excessive repeated sentences: " f"{repeated_sentences}."),
+        )
+
+    return True, ""
+
+
+# =============================================================
 # OUTPUT STREAMING
 # =============================================================
+
 
 def _stream_stdout(
     pipe: Any,
@@ -408,11 +744,7 @@ def _stream_stdout(
     lock: threading.Lock,
     display: bool = False,
 ) -> None:
-    """
-    Capture stdout while optionally displaying it live.
-
-    Terminal output and captured output are independent.
-    """
+    """Capture stdout while optionally displaying it live."""
 
     try:
 
@@ -431,9 +763,7 @@ def _stream_stdout(
 
     except (OSError, ValueError):
 
-        logger.debug(
-            "llm.stdout_stream_ended"
-        )
+        logger.debug("llm.stdout_stream_ended")
 
     finally:
 
@@ -460,9 +790,7 @@ def _capture_stderr(
 
     except (OSError, ValueError):
 
-        logger.debug(
-            "llm.stderr_stream_ended"
-        )
+        logger.debug("llm.stderr_stream_ended")
 
     finally:
 
@@ -476,6 +804,7 @@ def _capture_stderr(
 # =============================================================
 # PROCESS CLEANUP
 # =============================================================
+
 
 def _terminate_process(
     process: subprocess.Popen,
@@ -498,15 +827,11 @@ def _terminate_process(
 
             process.terminate()
 
-        process.wait(
-            timeout=PROCESS_CLEANUP_TIMEOUT
-        )
+        process.wait(timeout=PROCESS_CLEANUP_TIMEOUT)
 
     except subprocess.TimeoutExpired:
 
-        logger.warning(
-            "llm.process.termination_timeout"
-        )
+        logger.warning("llm.process.termination_timeout")
 
         try:
 
@@ -526,30 +851,22 @@ def _terminate_process(
 
         except OSError:
 
-            logger.exception(
-                "llm.process.kill_failed"
-            )
+            logger.exception("llm.process.kill_failed")
 
         try:
 
-            process.wait(
-                timeout=PROCESS_CLEANUP_TIMEOUT
-            )
+            process.wait(timeout=PROCESS_CLEANUP_TIMEOUT)
 
         except subprocess.TimeoutExpired:
 
-            logger.error(
-                "llm.process.cleanup_failed"
-            )
+            logger.error("llm.process.cleanup_failed")
 
     except ProcessLookupError:
         pass
 
     except OSError:
 
-        logger.exception(
-            "llm.process.termination_failed"
-        )
+        logger.exception("llm.process.termination_failed")
 
 
 def _join_reader_threads(
@@ -561,9 +878,7 @@ def _join_reader_threads(
 
     for reader_thread in threads:
 
-        reader_thread.join(
-            timeout=READER_JOIN_TIMEOUT
-        )
+        reader_thread.join(timeout=READER_JOIN_TIMEOUT)
 
         if reader_thread.is_alive():
 
@@ -580,92 +895,9 @@ def _join_reader_threads(
 
 
 # =============================================================
-# OUTPUT VALIDATION
-# =============================================================
-
-def _count_words(text: str) -> int:
-    """Count narrative words."""
-
-    return len(
-        re.findall(
-            r"\b[\w'-]+\b",
-            text,
-            flags=re.UNICODE,
-        )
-    )
-
-
-def _count_adjacent_duplicates(text: str) -> int:
-    """
-    Detect immediately repeated words.
-
-    Examples:
-        'the the system'
-        'marked marked by'
-
-    This deliberately avoids removing repeated words.
-    """
-
-    words = re.findall(
-        r"\b[\w'-]+\b",
-        text.casefold(),
-        flags=re.UNICODE,
-    )
-
-    return sum(
-        first == second
-        for first, second in zip(
-            words,
-            words[1:],
-        )
-    )
-
-
-def _validate_output(
-    text: str,
-) -> tuple[bool, str]:
-    """Validate narrative completeness and basic quality."""
-
-    if not isinstance(text, str) or not text.strip():
-
-        return (
-            False,
-            "Generated narrative is empty.",
-        )
-
-    words = _count_words(text)
-
-    if words < MIN_OUTPUT_WORDS:
-
-        return (
-            False,
-            f"Output too short: {words} words. "
-            f"Minimum required: {MIN_OUTPUT_WORDS}.",
-        )
-
-    if words > MAX_OUTPUT_WORDS:
-
-        return (
-            False,
-            f"Output too long: {words} words. "
-            f"Maximum allowed: {MAX_OUTPUT_WORDS}.",
-        )
-
-    duplicates = _count_adjacent_duplicates(text)
-
-    if duplicates > 5:
-
-        return (
-            False,
-            f"Excessive adjacent repeated words: {duplicates}.",
-        )
-
-    return True, ""
-
-
-# =============================================================
 # OLLAMA EXECUTION
 # =============================================================
+
 
 def generate(
     prompt: str,
@@ -678,8 +910,8 @@ def generate(
     Returns:
         (success, generated_text_or_error, model_name)
 
-    This function performs transport-level validation.
-    Narrative quality validation is handled separately.
+    Transport validation is performed here.
+    Narrative quality validation is separate.
     """
 
     if not isinstance(prompt, str) or not prompt.strip():
@@ -720,6 +952,9 @@ def generate(
 
     threads: list[threading.Thread] = []
 
+    if "qwen3" in model.lower() and "/no_think" not in prompt:
+        prompt = f"{prompt.rstrip()}\n/no_think"
+
     start_time = time.monotonic()
 
     try:
@@ -756,7 +991,7 @@ def generate(
         assert process.stderr is not None
 
         # -----------------------------------------------------
-        # START OUTPUT READERS
+        # START READERS
         # -----------------------------------------------------
 
         stdout_thread = threading.Thread(
@@ -782,10 +1017,12 @@ def generate(
             daemon=True,
         )
 
-        threads.extend([
-            stdout_thread,
-            stderr_thread,
-        ])
+        threads.extend(
+            [
+                stdout_thread,
+                stderr_thread,
+            ]
+        )
 
         stdout_thread.start()
         stderr_thread.start()
@@ -810,14 +1047,12 @@ def generate(
             )
 
         # -----------------------------------------------------
-        # WAIT FOR COMPLETION
+        # WAIT
         # -----------------------------------------------------
 
         try:
 
-            process.wait(
-                timeout=timeout
-            )
+            process.wait(timeout=timeout)
 
         except subprocess.TimeoutExpired:
 
@@ -841,18 +1076,9 @@ def generate(
         # COLLECT OUTPUT
         # -----------------------------------------------------
 
-        readers_finished = _join_reader_threads(
-            threads
-        )
+        readers_finished = _join_reader_threads(threads)
 
         if not readers_finished:
-
-            logger.warning(
-                "llm.reader_threads.incomplete",
-                extra={
-                    "model": model,
-                },
-            )
 
             return (
                 False,
@@ -862,23 +1088,17 @@ def generate(
 
         with buffer_lock:
 
-            output = "".join(
-                stdout_buffer
-            ).strip()
+            output = "".join(stdout_buffer).strip()
 
-            stderr = "".join(
-                stderr_buffer
-            ).strip()
+            stderr = "".join(stderr_buffer).strip()
 
         # -----------------------------------------------------
-        # CHECK EXIT STATUS
+        # EXIT STATUS
         # -----------------------------------------------------
 
         if process.returncode != 0:
 
-            error = stderr or (
-                f"Ollama exited with code {process.returncode}."
-            )
+            error = stderr or (f"Ollama exited with code {process.returncode}.")
 
             logger.warning(
                 "llm.generation.failed",
@@ -896,7 +1116,7 @@ def generate(
             )
 
         # -----------------------------------------------------
-        # BASIC OUTPUT VALIDATION
+        # OUTPUT CHECK
         # -----------------------------------------------------
 
         if not output:
@@ -907,9 +1127,7 @@ def generate(
                 model,
             )
 
-        # -----------------------------------------------------
-        # SUCCESS
-        # -----------------------------------------------------
+        output = _normalize_text(output)
 
         elapsed = round(
             time.monotonic() - start_time,
@@ -1000,24 +1218,27 @@ def generate(
 
             if reader_thread.is_alive():
 
-                reader_thread.join(
-                    timeout=2
-                )
+                reader_thread.join(timeout=2)
 
 
 # =============================================================
 # PROMPT FORMATTING
 # =============================================================
 
+
 def _format_value(
     value: Any,
 ) -> str:
     """Format parameter values safely."""
 
-    if isinstance(value, (dict, list, tuple, set)):
+    if isinstance(value, set):
 
-        if isinstance(value, set):
-            value = sorted(value, key=str)
+        value = sorted(
+            value,
+            key=str,
+        )
+
+    if isinstance(value, (dict, list, tuple)):
 
         text = json.dumps(
             value,
@@ -1033,17 +1254,13 @@ def _format_value(
 
         text = str(value)
 
-    return (
-        text
-        .replace("|", "\\|")
-        .replace("\n", " ")
-        .replace("\r", " ")
-    )
+    return text.replace("|", "\\|").replace("\n", " ").replace("\r", " ")
 
 
 # =============================================================
 # SCENARIO CONTEXT
 # =============================================================
+
 
 def _build_scenario_context(
     title: str,
@@ -1056,14 +1273,12 @@ def _build_scenario_context(
     """Build the authoritative scenario specification."""
 
     timeline_text = "\n".join(
-
         (
             f"- Phase: {_format_value(phase['phase'])}; "
             f"Years: {_format_value(phase['years'])}; "
             f"Description: "
             f"{_format_value(phase.get('description', 'Not specified'))}"
         )
-
         for phase in timeline
     )
 
@@ -1137,6 +1352,13 @@ MANDATORY SCENARIO CONSTRAINTS
 17. Do not describe numerical scores as categorical
     capabilities without justification.
 
+18. Never confuse agency with autonomy.
+
+19. Never reverse the meaning of opacity or deceptiveness.
+
+20. Do not infer an absence of oversight limitations
+    from unrelated parameter values.
+
 The narrative must remain consistent with the
 complete scenario specification.
 
@@ -1150,16 +1372,18 @@ END OF AUTHORITATIVE SPECIFICATION
 # REVISION PROMPT
 # =============================================================
 
+
 def _build_revision_prompt(
     narrative: str,
     validation_error: str,
     title: str,
+    scenario_context: str = "",
 ) -> str:
     """
-    Construct a controlled revision prompt.
+    Construct a controlled narrative revision prompt.
 
-    The original narrative is retained as the basis
-    for revision rather than generating an unrelated scenario.
+    Preserves the complete authoritative scenario
+    specification during revision.
     """
 
     return f"""
@@ -1167,36 +1391,66 @@ You previously generated a narrative for the OASIOS scenario:
 
 {title}
 
-The narrative requires revision.
+==================================================
+AUTHORITATIVE SCENARIO SPECIFICATION
+==================================================
 
-REVISION PROBLEM:
+{scenario_context}
+
+==================================================
+REVISION VALIDATION FAILURE
+==================================================
 
 {validation_error}
 
-ORIGINAL NARRATIVE:
+==================================================
+ORIGINAL NARRATIVE
+==================================================
 
 {narrative}
 
-REVISION REQUIREMENTS:
+==================================================
+REVISION REQUIREMENTS
+==================================================
 
-1. Preserve the original scenario's central argument.
+1. Preserve the original scenario's central argument
+   only where it is consistent with the authoritative
+   scenario specification.
 
-2. Preserve all established scenario facts.
+2. Preserve all valid established scenario facts.
 
-3. Do not introduce new numerical values.
+3. Correct any statements that contradict the
+   authoritative scenario specification.
 
-4. Do not invent additional capabilities or goals.
+4. Do not introduce new numerical values.
 
-5. Preserve the supplied timeline.
+5. Do not invent additional capabilities or goals.
 
-6. Remove accidental duplicated words and repetitive
-   sentences where appropriate.
+6. Preserve the supplied timeline exactly.
 
-7. Improve narrative completeness and coherence.
+7. Correct malformed or duplicated words.
 
-8. Target 550-650 words.
+8. Remove repetitive sentences where appropriate.
 
-9. Do not add commentary or explain the revision.
+9. Improve narrative completeness and coherence.
+
+10. Preserve the distinction between autonomy and agency.
+
+11. Preserve the distinction between opacity
+    and deceptiveness.
+
+12. Do not reverse the meaning of numerical parameters.
+
+13. Preserve the supplied deployment strategy.
+
+14. Target 550-650 words.
+
+15. Return a complete narrative.
+
+16. Do not add commentary or explain the revision.
+
+The authoritative scenario specification takes
+precedence over the original narrative.
 
 Return ONLY the complete revised narrative.
 """.strip()
@@ -1205,6 +1459,7 @@ Return ONLY the complete revised narrative.
 # =============================================================
 # INPUT VALIDATION
 # =============================================================
+
 
 def _validate_inputs(
     title: str,
@@ -1225,20 +1480,31 @@ def _validate_inputs(
 
         return "Timeline must be a nonempty list."
 
+    # ---------------------------------------------------------
+    # TIMELINE VALIDATION
+    # ---------------------------------------------------------
+
     for index, phase in enumerate(timeline):
 
         if not isinstance(phase, dict):
 
-            return (
-                f"Timeline phase {index} must be a dictionary."
-            )
+            return f"Timeline phase {index} must be a dictionary."
 
         if not {"phase", "years"}.issubset(phase):
 
-            return (
-                f"Timeline phase {index} requires "
-                "phase and years."
-            )
+            return f"Timeline phase {index} requires " "phase and years."
+
+        if not isinstance(phase["phase"], str) or not phase["phase"].strip():
+
+            return f"Timeline phase {index} has an invalid phase name."
+
+        if not isinstance(phase["years"], str) or not phase["years"].strip():
+
+            return f"Timeline phase {index} has invalid years."
+
+    # ---------------------------------------------------------
+    # CRITICAL METRIC VALIDATION
+    # ---------------------------------------------------------
 
     critical_fields = (
         "agency_level",
@@ -1262,6 +1528,10 @@ def _validate_inputs(
 
             return f"Invalid critical metric: {key}."
 
+    # ---------------------------------------------------------
+    # KEY INDICATOR VALIDATION
+    # ---------------------------------------------------------
+
     key_indicators = params.get(
         "key_indicators",
         [],
@@ -1271,12 +1541,140 @@ def _validate_inputs(
 
         return "'key_indicators' must be a list."
 
+    if any(not isinstance(item, str) for item in key_indicators):
+
+        return "'key_indicators' must contain strings."
+
     return None
+
+
+# =============================================================
+# REVISION WORKFLOW
+# =============================================================
+
+
+def _revise_narrative(
+    narrative: str,
+    validation_error: str,
+    title: str,
+    scenario_context: str,
+    model: str,
+    timeout: int,
+) -> tuple[bool, str]:
+    """
+    Attempt a same-model narrative revision.
+
+    The complete authoritative specification is retained.
+
+    The revised narrative must pass the complete
+    deterministic output validation.
+    """
+
+    current_narrative = narrative
+    current_error = validation_error
+
+    for revision_number in range(
+        1,
+        MAX_REVISION_ATTEMPTS + 1,
+    ):
+
+        logger.info(
+            "llm.revision.started",
+            extra={
+                "model": model,
+                "revision": revision_number,
+                "reason": current_error,
+            },
+        )
+
+        revision_prompt = _build_revision_prompt(
+            narrative=current_narrative,
+            validation_error=current_error,
+            title=title,
+            scenario_context=scenario_context,
+        )
+
+        try:
+
+            revision_success, revision_result, revision_model = generate(
+                prompt=revision_prompt,
+                model=model,
+                timeout=timeout,
+            )
+
+        except Exception as exc:
+
+            logger.exception(
+                "llm.revision.unexpected_error",
+                extra={
+                    "model": model,
+                },
+            )
+
+            return (
+                False,
+                f"Revision execution failed: {exc}",
+            )
+
+        if not revision_success:
+
+            logger.warning(
+                "llm.revision.failed",
+                extra={
+                    "model": model,
+                    "error": revision_result[:300],
+                },
+            )
+
+            return (
+                False,
+                revision_result,
+            )
+
+        revision_result = _normalize_text(revision_result)
+
+        valid, current_error = _validate_output(revision_result)
+
+        if valid:
+
+            logger.info(
+                "llm.revision.succeeded",
+                extra={
+                    "model": revision_model,
+                    "revision": revision_number,
+                    "word_count": _count_words(revision_result),
+                },
+            )
+
+            return (
+                True,
+                revision_result,
+            )
+
+        current_narrative = revision_result
+
+        logger.warning(
+            "llm.revision.validation_failed",
+            extra={
+                "model": model,
+                "revision": revision_number,
+                "error": current_error,
+                "word_count": _count_words(revision_result),
+                "fragment_duplicates": (_count_fragment_duplicates(revision_result)),
+                "repeated_sentences": (_count_repeated_sentences(revision_result)),
+            },
+        )
+
+    return (
+        False,
+        current_error,
+    )
 
 
 # =============================================================
 # NARRATIVE GENERATION
 # =============================================================
+
 
 def generate_narrative(
     title: str,
@@ -1292,8 +1690,9 @@ def generate_narrative(
         2. Build authoritative specification.
         3. Generate narrative.
         4. Validate narrative quality.
-        5. Attempt one same-model revision if necessary.
-        6. Fall back to another model if generation fails.
+        5. Attempt controlled same-model revision.
+        6. Fall back to another model if necessary.
+        7. Return only validated output.
 
     Returns:
         (success, narrative_or_error, model_used)
@@ -1322,32 +1721,26 @@ def generate_narrative(
     # ---------------------------------------------------------
 
     critical_metrics = {
-
         "agency_level": (
             params["agency_level"],
             "Capacity to influence the environment.",
         ),
-
         "autonomy_degree": (
             params["autonomy_degree"],
             "Independence in decision-making.",
         ),
-
         "alignment_score": (
             params["alignment_score"],
             "Alignment with intended objectives.",
         ),
-
         "opacity": (
             params["opacity"],
             "Observability and auditability.",
         ),
-
         "deceptiveness": (
             params["deceptiveness"],
             "Potential for misleading behavior.",
         ),
-
         "phenomenology_proxy_score": (
             params["phenomenology_proxy_score"],
             "Proxy indicator; not proof of subjective experience.",
@@ -1355,15 +1748,12 @@ def generate_narrative(
     }
 
     critical_rows = [
-
         (
             f"| {key.replace('_', ' ').title()} | "
             f"{_format_value(value)} | "
             f"{description} |"
         )
-
-        for key, (value, description)
-        in critical_metrics.items()
+        for key, (value, description) in critical_metrics.items()
     ]
 
     # ---------------------------------------------------------
@@ -1371,12 +1761,7 @@ def generate_narrative(
     # ---------------------------------------------------------
 
     all_parameter_rows = [
-
-        (
-            f"| {key.replace('_', ' ').title()} | "
-            f"{_format_value(value)} |"
-        )
-
+        (f"| {key.replace('_', ' ').title()} | " f"{_format_value(value)} |")
         for key, value in sorted(params.items())
     ]
 
@@ -1389,13 +1774,10 @@ def generate_narrative(
         [],
     )
 
-    signals_text = "\n".join(
-
-        f"- {_format_value(item)}"
-
-        for item in key_signals
-
-    ) or "- No specific key indicators provided."
+    signals_text = (
+        "\n".join(f"- {_format_value(item)}" for item in key_signals)
+        or "- No specific key indicators provided."
+    )
 
     # ---------------------------------------------------------
     # BUILD AUTHORITATIVE CONTEXT
@@ -1411,18 +1793,11 @@ def generate_narrative(
     )
 
     prompt = (
-
         SYSTEM_PROMPT
-
         + "\n\n"
-
         + scenario_context
-
         + "\n\n"
-
-        + USER_PROMPT.format(
-            title=_format_value(title.strip())
-        )
+        + USER_PROMPT.format(title=_format_value(title.strip()))
     )
 
     logger.info(
@@ -1458,18 +1833,44 @@ def generate_narrative(
                 flush=True,
             )
 
-        success, result, used_model = generate(
-            prompt=prompt,
-            model=model,
-            timeout=timeout,
-        )
+        # -----------------------------------------------------
+        # GENERATION
+        # -----------------------------------------------------
+
+        try:
+
+            success, result, used_model = generate(
+                prompt=prompt,
+                model=model,
+                timeout=timeout,
+            )
+
+        except Exception as exc:
+
+            logger.exception(
+                "llm.model.unexpected_error",
+                extra={
+                    "model": model,
+                },
+            )
+
+            model_failures.append(
+                {
+                    "model": model,
+                    "error": (f"Unexpected generation exception: {exc}"),
+                }
+            )
+
+            continue
 
         if not success:
 
-            model_failures.append({
-                "model": model,
-                "error": result,
-            })
+            model_failures.append(
+                {
+                    "model": model,
+                    "error": result,
+                }
+            )
 
             logger.warning(
                 "llm.model.failed",
@@ -1481,13 +1882,13 @@ def generate_narrative(
 
             continue
 
+        result = _normalize_text(result)
+
         # -----------------------------------------------------
         # INITIAL QUALITY VALIDATION
         # -----------------------------------------------------
 
-        valid, validation_error = _validate_output(
-            result
-        )
+        valid, validation_error = _validate_output(result)
 
         if not valid:
 
@@ -1496,6 +1897,10 @@ def generate_narrative(
                 extra={
                     "model": model,
                     "error": validation_error,
+                    "word_count": _count_words(result),
+                    "duplicate_words": (_count_adjacent_duplicates(result)),
+                    "fragment_duplicates": (_count_fragment_duplicates(result)),
+                    "repeated_sentences": (_count_repeated_sentences(result)),
                 },
             )
 
@@ -1503,86 +1908,62 @@ def generate_narrative(
             # SAME-MODEL REVISION
             # -------------------------------------------------
 
-            for revision_number in range(
-                1,
-                MAX_REVISION_ATTEMPTS + 1,
-            ):
+            revision_success, revision_result = _revise_narrative(
+                narrative=result,
+                validation_error=validation_error,
+                title=title,
+                scenario_context=scenario_context,
+                model=model,
+                timeout=timeout,
+            )
 
-                logger.info(
-                    "llm.revision.started",
-                    extra={
+            if not revision_success:
+
+                model_failures.append(
+                    {
                         "model": model,
-                        "revision": revision_number,
-                        "reason": validation_error,
-                    },
+                        "error": (
+                            "Narrative failed quality validation: " f"{revision_result}"
+                        ),
+                    }
                 )
-
-                revision_prompt = _build_revision_prompt(
-                    narrative=result,
-                    validation_error=validation_error,
-                    title=title,
-                )
-
-                revision_success, revision_result, _ = generate(
-                    prompt=revision_prompt,
-                    model=model,
-                    timeout=timeout,
-                )
-
-                if not revision_success:
-
-                    logger.warning(
-                        "llm.revision.failed",
-                        extra={
-                            "model": model,
-                            "error": revision_result[:300],
-                        },
-                    )
-
-                    break
-
-                result = revision_result
-
-                valid, validation_error = _validate_output(
-                    result
-                )
-
-                if valid:
-
-                    logger.info(
-                        "llm.revision.succeeded",
-                        extra={
-                            "model": model,
-                            "revision": revision_number,
-                            "word_count": _count_words(result),
-                        },
-                    )
-
-                    break
-
-            # -------------------------------------------------
-            # REVISION VALIDATION RESULT
-            # -------------------------------------------------
-
-            if not valid:
-
-                model_failures.append({
-                    "model": model,
-                    "error": (
-                        "Narrative failed quality validation: "
-                        f"{validation_error}"
-                    ),
-                })
 
                 logger.warning(
                     "llm.model.quality_rejected",
                     extra={
                         "model": model,
-                        "error": validation_error,
+                        "error": revision_result[:300],
                     },
                 )
 
                 continue
+
+            result = revision_result
+
+        # -----------------------------------------------------
+        # FINAL VALIDATION
+        # -----------------------------------------------------
+
+        valid, validation_error = _validate_output(result)
+
+        if not valid:
+
+            model_failures.append(
+                {
+                    "model": model,
+                    "error": validation_error,
+                }
+            )
+
+            logger.error(
+                "llm.final_validation_failed",
+                extra={
+                    "model": model,
+                    "error": validation_error,
+                },
+            )
+
+            continue
 
         # -----------------------------------------------------
         # SUCCESS
@@ -1594,6 +1975,9 @@ def generate_narrative(
                 "model": used_model,
                 "title": title,
                 "word_count": _count_words(result),
+                "adjacent_duplicates": (_count_adjacent_duplicates(result)),
+                "fragment_duplicates": (_count_fragment_duplicates(result)),
+                "repeated_sentences": (_count_repeated_sentences(result)),
             },
         )
 
@@ -1617,20 +2001,12 @@ def generate_narrative(
     )
 
     failure_summary = "; ".join(
-
-        (
-            f"{failure['model']}: "
-            f"{failure['error'][:150]}"
-        )
-
+        (f"{failure['model']}: " f"{failure['error'][:150]}")
         for failure in model_failures
     )
 
     return (
         False,
-        (
-            "All configured Ollama models failed. "
-            f"Details: {failure_summary}"
-        ),
+        ("All configured Ollama models failed. " f"Details: {failure_summary}"),
         "none",
     )

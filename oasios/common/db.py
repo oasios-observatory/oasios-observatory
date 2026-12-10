@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 # oasios/common/db.py
 """
 Centralized database paths and connection utilities.
@@ -13,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "data"
 
 SCENARIO_DB_PATH = DATA_DIR / "asi_scenarios.db"         # Correct name
-PRECURSOR_DB_PATH = DATA_DIR / "precursor_signals.db"   # Correct name
+PRECURSOR_DB_PATH = DATA_DIR / "asi_precursors.db"   # Correct name
 
 
 @contextmanager

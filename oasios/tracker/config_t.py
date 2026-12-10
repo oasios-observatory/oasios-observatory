@@ -5,11 +5,9 @@ WEIGHTS = {
     "full_autonomy": 3.0,
     "alignment": 1.5,
     "open_source": 0.5,
-
     "autonomy_full": 1.5,
     "autonomy_partial": 0.5,
     "architecture_modular": 1.0,
-
     "stars_100_multiplier": 0.01,
     "stars_1000_flat_bonus": 1.5,
 }

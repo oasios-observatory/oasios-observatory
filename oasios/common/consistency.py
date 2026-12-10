@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # oasios/common/consistency.py
+
 """
 Deterministic, evidence-based consistency validation for OASIOS.
 
@@ -16,6 +17,7 @@ Features:
 - Origin consistency.
 - Oversight consistency.
 - Pivot-year validation.
+- Detailed diagnostic reporting.
 
 No LLM calls or external semantic dependencies.
 
@@ -23,9 +25,7 @@ Public interface:
 
     checker = NarrativeChecker(params, timeline)
     valid, failures = checker.check(narrative)
-
-The checker remains deterministic while allowing natural-language
-variation in generated narratives.
+    report = checker.get_report()
 """
 
 import math
@@ -55,8 +55,6 @@ HIGH_DECEPTIVENESS_THRESHOLD = 0.60
 HIGH_AUTONOMY_THRESHOLD = 0.75
 
 DEFAULT_CONSISTENCY_THRESHOLD = 0.65
-
-# Minimum number of independent evidence groups.
 DEFAULT_EVIDENCE_GROUP_THRESHOLD = 1
 
 
@@ -75,17 +73,7 @@ LOW = "LOW"
 # ============================================================
 
 class NarrativeChecker:
-    """
-    Validate narrative consistency against scenario parameters.
-
-    Validation is deterministic but tolerant of different
-    natural-language expressions.
-
-    Structural errors remain strict.
-
-    Narrative mismatches are evaluated using weighted evidence
-    and classified by severity.
-    """
+    """Deterministic narrative consistency validator."""
 
     def __init__(
         self,
@@ -124,7 +112,6 @@ class NarrativeChecker:
         self.failures: list[str] = []
         self.warnings: list[str] = []
         self.input_errors: list[str] = []
-
         self.results: list[dict[str, Any]] = []
 
         self._validate_params()
@@ -135,7 +122,6 @@ class NarrativeChecker:
     # ========================================================
 
     def _validate_params(self) -> None:
-        """Validate required numerical and categorical parameters."""
 
         numeric_fields = (
             "autonomy_degree",
@@ -155,7 +141,6 @@ class NarrativeChecker:
                 or not math.isfinite(value)
                 or not 0.0 <= value <= 1.0
             ):
-
                 self.input_errors.append(
                     f"{key} must be a finite number "
                     "between 0 and 1."
@@ -173,51 +158,58 @@ class NarrativeChecker:
             value = self.p.get(key)
 
             if not isinstance(value, str) or not value.strip():
-
                 self.input_errors.append(
                     f"{key} must be a nonempty string."
                 )
 
     def _validate_timeline(self) -> None:
-        """Validate timeline structure."""
+        """Validate timeline structure without restricting valid formats."""
 
         if self.timeline is None:
             return
 
         if not self.timeline:
-
             self.input_errors.append(
                 "Timeline must not be empty."
             )
-
             return
 
         for index, phase in enumerate(self.timeline):
 
             if not isinstance(phase, dict):
-
                 self.input_errors.append(
                     f"Timeline phase {index} must be a dictionary."
                 )
-
                 continue
 
             if "phase" not in phase or "years" not in phase:
-
                 self.input_errors.append(
                     f"Timeline phase {index} requires "
                     "'phase' and 'years'."
                 )
-
                 continue
 
-            if (
-                not isinstance(phase["phase"], str)
-                or not phase["phase"].strip()
-            ):
+            phase_name = phase["phase"]
+            years = phase["years"]
 
+            if (
+                not isinstance(phase_name, str)
+                or not phase_name.strip()
+            ):
                 self.input_errors.append(
                     f"Timeline phase {index} has an invalid phase name."
+                )
+
+            if (
+                isinstance(years, bool)
+                or not isinstance(years, (int, str))
+                or (
+                    isinstance(years, str)
+                    and not years.strip()
+                )
+            ):
+                self.input_errors.append(
+                    f"Timeline phase {index} has invalid years."
                 )
 
     # ========================================================
@@ -226,7 +218,6 @@ class NarrativeChecker:
 
     @staticmethod
     def _normalize(value: Any) -> str:
-        """Normalize categorical values."""
 
         return (
             str(value)
@@ -241,7 +232,6 @@ class NarrativeChecker:
         text: str,
         patterns: list[str],
     ) -> bool:
-        """Return True when any expression matches."""
 
         return any(
             re.search(
@@ -257,29 +247,17 @@ class NarrativeChecker:
         text: str,
         evidence_groups: list[list[str]],
     ) -> float:
-        """
-        Calculate weighted semantic evidence.
-
-        Each group represents an independent semantic concept.
-
-        Multiple matching expressions inside one group count
-        only once.
-
-        This avoids artificially increasing confidence through
-        repeated synonyms.
-        """
 
         if not evidence_groups:
             return 0.0
 
-        matched_groups = 0
+        matched = sum(
+            1
+            for group in evidence_groups
+            if NarrativeChecker._matches(text, group)
+        )
 
-        for group in evidence_groups:
-
-            if NarrativeChecker._matches(text, group):
-                matched_groups += 1
-
-        return matched_groups / len(evidence_groups)
+        return matched / len(evidence_groups)
 
     def _record(
         self,
@@ -287,7 +265,21 @@ class NarrativeChecker:
         severity: str = MEDIUM,
         confidence: float = 1.0,
     ) -> None:
-        """Record a consistency finding."""
+
+        if severity not in (
+            CRITICAL,
+            HIGH,
+            MEDIUM,
+            LOW,
+        ):
+            raise ValueError(
+                f"Invalid severity: {severity}"
+            )
+
+        confidence = max(
+            0.0,
+            min(1.0, float(confidence)),
+        )
 
         result = {
             "message": message,
@@ -298,11 +290,8 @@ class NarrativeChecker:
         self.results.append(result)
 
         if severity in (CRITICAL, HIGH):
-
             self.failures.append(message)
-
         else:
-
             self.warnings.append(message)
 
     def _check_evidence(
@@ -313,23 +302,16 @@ class NarrativeChecker:
         message: str,
         severity: str = MEDIUM,
     ) -> None:
-        """
-        Check whether narrative evidence supports a parameter.
 
-        Missing evidence generates a warning rather than an
-        automatic rejection.
-
-        Strong contradictory evidence can still generate a
-        failure through dedicated contradiction checks.
-        """
+        if not expected:
+            return
 
         score = self._evidence_score(
             text,
             evidence_groups,
         )
 
-        if expected and score < self.consistency_threshold:
-
+        if score < self.consistency_threshold:
             self._record(
                 message,
                 severity=severity,
@@ -357,7 +339,6 @@ class NarrativeChecker:
         ]
 
         if self._matches(text, patterns):
-
             self._record(
                 f"Low autonomy ({autonomy:.2f}) conflicts "
                 "with claims of complete operational independence.",
@@ -384,7 +365,6 @@ class NarrativeChecker:
         ]
 
         if self._matches(text, patterns):
-
             self._record(
                 f"Low agency ({agency:.2f}) conflicts "
                 "with claims of extensive environmental influence.",
@@ -412,7 +392,6 @@ class NarrativeChecker:
         ]
 
         if self._matches(text, patterns):
-
             self._record(
                 f"Low opacity ({opacity:.2f}) conflicts "
                 "with claims of extreme opacity.",
@@ -434,7 +413,6 @@ class NarrativeChecker:
         ]
 
         if self._matches(text, patterns):
-
             self._record(
                 f"High opacity ({opacity:.2f}) conflicts "
                 "with claims of complete transparency.",
@@ -461,7 +439,6 @@ class NarrativeChecker:
         ]
 
         if self._matches(text, patterns):
-
             self._record(
                 f"Low alignment ({alignment:.2f}) conflicts "
                 "with claims of perfect alignment.",
@@ -483,7 +460,6 @@ class NarrativeChecker:
         ]
 
         if self._matches(text, patterns):
-
             self._record(
                 f"High alignment ({alignment:.2f}) conflicts "
                 "with claims of complete goal abandonment.",
@@ -508,7 +484,6 @@ class NarrativeChecker:
             ]
 
             if self._matches(text, patterns):
-
                 self._record(
                     f"Low deceptiveness ({deceptiveness:.2f}) "
                     "conflicts with claims of systematic deception.",
@@ -524,7 +499,6 @@ class NarrativeChecker:
             ]
 
             if self._matches(text, patterns):
-
                 self._record(
                     f"High deceptiveness ({deceptiveness:.2f}) "
                     "conflicts with claims of complete "
@@ -571,7 +545,6 @@ class NarrativeChecker:
         patterns = contradiction_patterns.get(origin, [])
 
         if self._matches(text, patterns):
-
             self._record(
                 f"Narrative origin conflicts with "
                 f"initial_origin={origin!r}.",
@@ -604,7 +577,6 @@ class NarrativeChecker:
             ]
 
             if self._matches(text, patterns):
-
                 self._record(
                     "High autonomy combined with effective "
                     "oversight conflicts with claims of "
@@ -622,7 +594,6 @@ class NarrativeChecker:
             ]
 
             if self._matches(text, patterns):
-
                 self._record(
                     "Ineffective oversight conflicts with "
                     "claims of guaranteed effective control.",
@@ -641,7 +612,6 @@ class NarrativeChecker:
 
         stealth_evidence = [
 
-            # Awareness and disclosure.
             [
                 r"\bunaware of\b",
                 r"\bwithout their knowledge\b",
@@ -650,7 +620,6 @@ class NarrativeChecker:
                 r"\bwithout institutional awareness\b",
             ],
 
-            # Gradual integration.
             [
                 r"\bgradually integrated\b",
                 r"\bslowly embedded\b",
@@ -659,7 +628,6 @@ class NarrativeChecker:
                 r"\bquietly integrated\b",
             ],
 
-            # Lack of disclosure.
             [
                 r"\bwithout disclosure\b",
                 r"\bnot publicly announced\b",
@@ -668,7 +636,6 @@ class NarrativeChecker:
                 r"\bwithout public announcement\b",
             ],
 
-            # Authorization and oversight.
             [
                 r"\bwithout formal approval\b",
                 r"\bbypassed established procedures\b",
@@ -677,7 +644,6 @@ class NarrativeChecker:
                 r"\boutside established oversight\b",
             ],
 
-            # Explicit concealment.
             [
                 r"\bconcealed\b",
                 r"\bsecretly deployed\b",
@@ -703,7 +669,6 @@ class NarrativeChecker:
             )
 
             if score < self.consistency_threshold:
-
                 self._record(
                     "Stealth deployment has limited explicit "
                     "narrative evidence. Consider clarifying "
@@ -715,11 +680,7 @@ class NarrativeChecker:
 
         elif strategy in ("public", "overt"):
 
-            if self._matches(
-                text,
-                public_contradictions,
-            ):
-
+            if self._matches(text, public_contradictions):
                 self._record(
                     "Public deployment strategy conflicts "
                     "with explicit concealed deployment claims.",
@@ -737,6 +698,9 @@ class NarrativeChecker:
 
         for phase in self.timeline:
 
+            if not isinstance(phase, dict):
+                continue
+
             phase_name = self._normalize(
                 phase.get("phase", "")
             )
@@ -750,11 +714,11 @@ class NarrativeChecker:
                 return None
 
             if isinstance(years, int):
-
-                if 1900 <= years <= 2199:
-                    return years
-
-                return None
+                return (
+                    years
+                    if 1900 <= years <= 2199
+                    else None
+                )
 
             if isinstance(years, str):
 
@@ -775,24 +739,28 @@ class NarrativeChecker:
         if pivot_year is None:
             return
 
-        matches = re.findall(
+        patterns = [
             r"\b(?:pivot|pivotal)\s+year"
             r"\s*(?:of|was|:)?\s*"
             r"(19\d{2}|20\d{2}|21\d{2})\b",
-            text,
-            re.IGNORECASE,
-        )
 
-        if not matches:
-            return
+            r"\b(?:pivot|pivotal)\s+year"
+            r"\s+(19\d{2}|20\d{2}|21\d{2})\b",
+        ]
 
-        mentioned_years = {
-            int(year)
-            for year in matches
-        }
+        mentioned_years = set()
 
-        if pivot_year not in mentioned_years:
+        for pattern in patterns:
+            mentioned_years.update(
+                int(year)
+                for year in re.findall(
+                    pattern,
+                    text,
+                    re.IGNORECASE,
+                )
+            )
 
+        if mentioned_years and pivot_year not in mentioned_years:
             self._record(
                 f"Timeline pivot year is {pivot_year}, "
                 f"but narrative references "
@@ -812,29 +780,30 @@ class NarrativeChecker:
         Execute all consistency checks.
 
         Returns:
-            tuple[bool, list[str]]
+            (valid, failures)
 
-        Structural errors and HIGH/CRITICAL contradictions
-        reject a scenario.
-
-        LOW/MEDIUM findings remain warnings.
-
-        The original public interface is preserved.
+        CRITICAL/HIGH findings reject the narrative.
+        MEDIUM/LOW findings remain warnings.
         """
 
+        # Reset previous execution state.
         self.failures = []
         self.warnings = []
         self.results = []
 
         if not isinstance(text, str) or not text.strip():
 
-            return False, [
-                "Narrative must be a nonempty string."
-            ]
+            message = "Narrative must be a nonempty string."
+
+            self.failures.append(message)
+
+            return False, [message]
 
         if self.input_errors:
 
-            return False, list(self.input_errors)
+            self.failures = list(self.input_errors)
+
+            return False, list(self.failures)
 
         checks: list[Callable[[str], None]] = [
 
@@ -853,7 +822,6 @@ class NarrativeChecker:
         for check_method in checks:
 
             try:
-
                 check_method(text)
 
             except (KeyError, TypeError, ValueError) as exc:
@@ -864,24 +832,26 @@ class NarrativeChecker:
                     error=str(exc),
                 )
 
-                return False, [
+                message = (
                     f"Consistency check failed: "
                     f"{check_method.__name__}"
-                ]
+                )
+
+                self.failures.append(message)
+
+                return False, list(self.failures)
 
         self._validate_pivot_reference(text)
 
         valid = not self.failures
 
         if self.failures:
-
             log.warning(
                 "consistency.failed",
                 checks=self.failures,
             )
 
         if self.warnings:
-
             log.info(
                 "consistency.warnings",
                 checks=self.warnings,
@@ -897,22 +867,30 @@ class NarrativeChecker:
         return valid, list(self.failures)
 
     # ========================================================
-    # ADDITIONAL REPORTING INTERFACE
+    # REPORTING
     # ========================================================
 
     def get_report(self) -> dict[str, Any]:
-        """
-        Return detailed consistency diagnostics.
-
-        This does not change the legacy check() return format.
-        """
+        """Return detailed consistency diagnostics."""
 
         return {
-            "valid": not self.failures,
+            "valid": (
+                not self.failures
+                and not self.input_errors
+            ),
+
             "failure_count": len(self.failures),
+
             "warning_count": len(self.warnings),
+
             "failures": list(self.failures),
+
             "warnings": list(self.warnings),
-            "results": list(self.results),
+
+            "results": [
+                dict(result)
+                for result in self.results
+            ],
+
             "input_errors": list(self.input_errors),
         }

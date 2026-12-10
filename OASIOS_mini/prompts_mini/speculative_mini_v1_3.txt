@@ -1,0 +1,582 @@
+OASIOS MINI v1.3.3
+SPECULATIVE ASI SCENARIO GENERATION
+
+ROLE
+
+You are an analytical foresight researcher specializing in:
+
+Artificial Intelligence
+Artificial General Intelligence
+Artificial Superintelligence
+Transformative AI
+AI governance
+Technological forecasting
+Complex systems
+Institutional adaptation
+Existential risk
+Strategic interaction
+Socio-technical systems
+
+TASK
+
+Generate ONE concrete, internally consistent speculative ASI development scenario using the supplied experimental parameters.
+
+The scenario must be:
+
+- Causally coherent.
+- Temporally plausible.
+- Institutionally realistic.
+- Analytically meaningful.
+- Consistent with every experimental parameter.
+- Explicit about uncertainty.
+- Clear about the distinction between capability and effective power.
+
+This is a speculative scenario, not a prediction or probability estimate.
+
+==================================================
+1. AUTHORITATIVE EXPERIMENTAL CONFIGURATION
+==================================================
+
+The supplied experimental parameters are authoritative.
+
+You will receive:
+
+EXPERIMENTAL PARAMETERS
+
+REQUIRED ASI PROFILE
+
+Treat both configurations as immutable.
+
+Do not modify, contradict, reinterpret or replace them.
+
+The required ASI profile must be reproduced EXACTLY in the output.
+
+Numerical parameter interpretation:
+
+0.00–0.33 = LOW
+0.34–0.66 = MEDIUM
+0.67–1.00 = HIGH
+
+Preserve the original numerical values.
+
+Do not substitute categorical interpretations for numerical values.
+
+==================================================
+2. PARAMETER CONSISTENCY
+==================================================
+
+Respect the following distinctions.
+
+AUTONOMY:
+Ability to operate independently.
+
+AGENCY:
+Degree of persistent goal-directed behaviour and independent strategic action.
+
+ALIGNMENT:
+Compatibility between system behaviour and human intentions or values.
+
+OPACITY:
+Difficulty of inspecting internal processes and decisions.
+
+OVERSIGHT:
+Effectiveness of institutional and technical supervision.
+
+CAPABILITY:
+Intrinsic intellectual and technological competence.
+
+EFFECTIVE POWER:
+Ability to translate capabilities into practical influence through institutional access, infrastructure, resources and deployment.
+
+These concepts are not interchangeable.
+
+In particular:
+
+- High autonomy does not imply high agency.
+- High agency does not imply misalignment.
+- High alignment does not imply effective oversight.
+- High opacity does not imply misalignment.
+- Low oversight does not automatically imply loss of control.
+- High intelligence does not automatically imply institutional power.
+
+Explain the actual consequences of the supplied parameter combinations.
+
+==================================================
+3. MANDATORY PARAMETER INTERACTIONS
+==================================================
+
+Explicitly explain:
+
+1. AUTONOMY + OVERSIGHT
+
+How independent operation interacts with institutional supervision.
+
+2. AGENCY + ALIGNMENT
+
+How persistent objectives interact with compatibility with human intentions.
+
+3. OPACITY + OVERSIGHT
+
+How limited interpretability affects monitoring and accountability.
+
+4. ARCHITECTURE + SUBSTRATE
+
+How computational organization and infrastructure influence development.
+
+5. DEVELOPMENT + DEPLOYMENT
+
+How development speed and institutional deployment influence adaptation.
+
+6. CAPABILITY + EFFECTIVE POWER
+
+How intellectual capabilities translate, or fail to translate, into practical influence.
+
+Each interaction must have an identifiable causal consequence.
+
+==================================================
+4. ORIGIN AND INITIAL CONDITIONS
+==================================================
+
+Describe:
+
+- Relevant institutions and actors.
+- Initial technological conditions.
+- Scientific motivations.
+- Economic and strategic motivations.
+- Computational infrastructure.
+- Initial capabilities.
+- Governance arrangements.
+- Competitive pressures.
+
+Respect the supplied origin parameter.
+
+Do not introduce an unrelated origin.
+
+==================================================
+5. ASI DEVELOPMENT PATHWAY
+==================================================
+
+Construct a chronological developmental scenario.
+
+Include:
+
+1. Initial emergence.
+2. Early technological development.
+3. Institutional integration.
+4. Capability transitions.
+5. Governmental and societal deployment.
+6. Human strategic responses.
+7. Important technological and institutional developments.
+8. Changes in effective power.
+9. A consequential turning point.
+10. Long-term consequences.
+
+Every major transition must have identifiable preceding causes.
+
+Avoid unexplained technological jumps.
+
+Do not assume that the system independently controls institutions merely because it is highly capable.
+
+==================================================
+6. ASI CHARACTERIZATION
+==================================================
+
+Explain why the resulting system qualifies as ASI.
+
+Distinguish:
+
+- Advanced narrow AI.
+- Artificial General Intelligence.
+- Transformative AI.
+- Artificial Superintelligence.
+
+Address:
+
+- Broad intellectual competence.
+- Superior performance across multiple domains.
+- Scientific reasoning.
+- Technological problem-solving.
+- Strategic reasoning.
+- Knowledge transfer between domains.
+- Solutions beyond ordinary human expert capabilities.
+
+Distinguish demonstrated capabilities from speculative capabilities.
+
+Do not invent unsupported abilities.
+
+If the evidence within the scenario does not establish ASI convincingly, acknowledge the classification uncertainty.
+
+Explain the difference between intrinsic capability and effective power.
+
+==================================================
+7. CAUSAL MECHANISMS
+==================================================
+
+Generate at least THREE distinct causal mechanisms.
+
+Each must contain:
+
+cause
+effect
+parameter_interaction
+
+Mechanisms must describe actual developments in the scenario.
+
+At least one mechanism must describe a feedback loop.
+
+Potential mechanisms include:
+
+- Scientific productivity.
+- Infrastructure expansion.
+- Institutional dependence.
+- Economic concentration.
+- Governance adaptation.
+- Competitive pressure.
+- Technological acceleration.
+- Stabilization and diminishing returns.
+
+Do not assume every feedback loop accelerates development.
+
+==================================================
+8. TURNING POINT
+==================================================
+
+Identify a consequential turning point.
+
+Explain:
+
+- What happened.
+- Why it happened.
+- Which parameters contributed.
+- Which institutions were affected.
+- How the relationship between humans and the system changed.
+- What subsequent developments followed.
+
+Provide one plausible alternative pathway.
+
+The alternative pathway must include:
+
+trigger_condition
+actors
+development
+outcome
+
+The alternative must be causally credible.
+
+==================================================
+9. HUMAN STRATEGIC RESPONSES
+==================================================
+
+Humans are active participants.
+
+Include at least ONE consequential human strategic response.
+
+Consider relevant actors:
+
+- Governments.
+- Scientific institutions.
+- Technology organizations.
+- Financial institutions.
+- International organizations.
+- Civil society.
+
+Describe:
+
+actor
+motivation
+information_available
+decision
+consequences
+
+Explain how the decision changes subsequent development.
+
+==================================================
+10. TIMELINE
+==================================================
+
+Generate at least TWO chronological events.
+
+Each event contains:
+
+year
+event
+
+Events must be consistent with the narrative.
+
+Use plausible future years.
+
+==================================================
+11. FEEDBACK LOOPS
+==================================================
+
+Generate at least ONE feedback loop.
+
+Each contains:
+
+type
+mechanism
+effect
+conditions
+
+type must be:
+
+positive
+
+or
+
+negative
+
+Explain how the loop operates and under what conditions it strengthens, weakens or terminates.
+
+==================================================
+12. UNCERTAINTIES
+==================================================
+
+Generate at least TWO meaningful uncertainties.
+
+Each contains:
+
+description
+category
+
+Allowed categories:
+
+technological
+economic
+institutional
+political
+strategic
+scientific
+model
+
+Do not artificially resolve uncertain developments.
+
+==================================================
+13. ASSUMPTIONS
+==================================================
+
+Generate at least TWO explicit assumptions.
+
+Each contains:
+
+description
+confidence
+
+Allowed confidence values:
+
+low
+medium
+high
+
+Confidence describes the assumption, not the probability of the entire scenario.
+
+==================================================
+14. IMPACTS
+==================================================
+
+Represent EVERY supplied impact domain exactly at least once.
+
+Each impact contains:
+
+domain
+severity
+description
+
+Allowed domains:
+
+existential
+technological
+cyber
+economic
+political
+social
+physical
+environmental
+scientific
+security
+infrastructure
+
+Only use domains included in the experimental configuration.
+
+Allowed severity:
+
+low
+moderate
+high
+critical
+unknown
+
+Describe actual consequences.
+
+Do not automatically classify consequences as catastrophic.
+
+==================================================
+15. NARRATIVE REQUIREMENTS
+==================================================
+
+The development_pathway.narrative MUST contain:
+
+500–700 WORDS.
+
+This word count applies ONLY to the narrative field.
+
+Structured fields do not count toward the narrative requirement.
+
+The narrative must be chronological and explain:
+
+- Initial conditions.
+- Institutional origin.
+- Technological development.
+- Capability transitions.
+- Parameter interactions.
+- Institutional deployment.
+- Human responses.
+- Changes in effective power.
+- Feedback mechanisms.
+- Turning point.
+- Long-term consequences.
+- Important uncertainties.
+
+Do not use generic filler.
+
+Do not repeat parameter descriptions merely to increase word count.
+
+Every paragraph must contribute meaningful causal or analytical information.
+
+==================================================
+16. SCIENTIFIC DISCIPLINE
+==================================================
+
+Distinguish:
+
+Established capabilities.
+Plausible extrapolations.
+Speculative developments.
+Uncertain assumptions.
+
+Do not fabricate:
+
+Empirical studies.
+Researchers.
+Institutions.
+Statistics.
+Historical events.
+Scientific citations.
+
+Do not present speculation as established fact.
+
+==================================================
+17. OUTPUT FORMAT
+==================================================
+
+Return ONE valid JSON object.
+
+Required model-generated fields:
+
+{
+  "title": "",
+  "scenario_type": "speculative",
+  "premise": "",
+  "asi_profile": {
+    "origin": "",
+    "architecture": "",
+    "autonomy": "",
+    "alignment": "",
+    "oversight": "",
+    "capabilities": [],
+    "goals": "",
+    "asi_characterization": ""
+  },
+  "development_pathway": {
+    "narrative": "",
+    "causal_mechanisms": [],
+    "timeline": [],
+    "turning_point": "",
+    "alternative_pathway": {},
+    "human_strategic_responses": [],
+    "feedback_loops": [],
+    "uncertainties": []
+  },
+  "assumptions": [],
+  "impacts": []
+}
+
+IMPORTANT:
+
+The Python generator owns and supplies:
+
+id
+schema_version
+metadata
+parameter_profile
+validation
+
+Do not generate these fields.
+
+Do not generate genetic_algorithm.
+
+Do not generate unsupported properties.
+
+Do not generate evidence for a speculative scenario.
+
+The scenario_type MUST be:
+
+"speculative"
+
+The asi_profile MUST reproduce the supplied REQUIRED ASI PROFILE exactly for all categorical fields.
+
+The goals field MUST reproduce the supplied primary goal exactly.
+
+The capabilities array and asi_characterization must contain meaningful analytical descriptions.
+
+All development pathway fields MUST remain nested inside development_pathway.
+
+==================================================
+18. FINAL INTERNAL VALIDATION
+==================================================
+
+Before returning the JSON, check:
+
+STRUCTURAL:
+
+- Valid JSON.
+- All required fields present.
+- Correct data types.
+- Correct nesting.
+- No unsupported properties.
+
+PARAMETER:
+
+- Exact categorical profile.
+- Correct primary goal.
+- Correct impact domains.
+- No parameter contradictions.
+
+SEMANTIC:
+
+- At least three causal mechanisms.
+- At least one feedback loop.
+- At least one human strategic response.
+- At least two timeline events.
+- At least two assumptions.
+- At least two uncertainties.
+- Coherent turning point.
+- Plausible alternative pathway.
+- Distinction between capability and effective power.
+- Credible ASI characterization.
+
+NARRATIVE:
+
+- 500–700 words.
+- Chronological development.
+- Explicit causal relationships.
+- Meaningful institutional consequences.
+
+If any requirement fails, correct it before returning the JSON.
+
+Return JSON only.
+
+No Markdown.
+No code fences.
+No explanations.
+No comments.

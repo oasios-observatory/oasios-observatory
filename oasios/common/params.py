@@ -1,3 +1,7 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# oasios/common/params.py
+
 import json
 import random
 from typing import Dict, Any, Optional, List
@@ -6,7 +10,7 @@ from pathlib import Path
 # --- CONFIGURATION ---
 CURRENT_DIR = Path(__file__).parent.parent
 # Assuming the schema path is correct for your environment:
-SCHEMA_PATH = CURRENT_DIR.parent / "schemas" / "asi_scenario_v1.json"
+SCHEMA_PATH = CURRENT_DIR.parent / "schemas" / "asi_scenario_schema.json"
 
 # --- Numerical Mapping for Autonomy ---
 # Used to determine the numerical 'autonomy_degree' for risk calculation

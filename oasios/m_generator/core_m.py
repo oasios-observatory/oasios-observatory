@@ -22,7 +22,7 @@ def fetch_asi_scenarios(num_asis=3):
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("SELECT id, params, narrative FROM ev_scenarios ORDER BY RANDOM() LIMIT ?", (num_asis,))
+    cursor.execute("SELECT id, title, scenario_json FROM scenarios ORDER BY RANDOM() LIMIT ?", (num_asis,))
     rows = cursor.fetchall()
 
     if not rows:

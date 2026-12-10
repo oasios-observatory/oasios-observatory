@@ -68,7 +68,7 @@ def list():
     from oasios.config import settings
     conn = sqlite3.connect(settings.db_path)
     cur = conn.cursor()
-    cur.execute("SELECT title, data FROM scenarios WHERE json_extract(data, '$.metadata.source') = 'multi_asi_v3' ORDER BY rowid DESC LIMIT 10")
+    cur.execute("SELECT title, scenario_json FROM scenarios WHERE json_extract(scenario_json, '$.metadata.source') = 'multi_asi_v3' ORDER BY rowid DESC LIMIT 10")
     rows = cur.fetchall()
     if not rows:
         typer.echo("No v3 briefings saved yet.")

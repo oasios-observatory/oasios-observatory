@@ -1,3 +1,4 @@
+from pathlib import Path
 import sqlite3
 import structlog
 import uuid
@@ -9,7 +10,7 @@ from contextlib import contextmanager
 
 log = structlog.get_logger()
 
-DB_PATH = "data/asi_precursors.db"
+DB_PATH = str(Path(__file__).resolve().parents[2] / "data" / "asi_precursors.db")
 
 
 class DatabaseManager:
@@ -18,9 +19,7 @@ class DatabaseManager:
 
         self.db_path = db_path
 
-        directory = os.path.dirname(
-            os.path.abspath(db_path)
-        )
+        directory = os.path.dirname(os.path.abspath(db_path))
 
         os.makedirs(directory, exist_ok=True)
 
@@ -34,10 +33,7 @@ class DatabaseManager:
     @contextmanager
     def _get_connection(self):
 
-        conn = sqlite3.connect(
-            self.db_path,
-            timeout=30
-        )
+        conn = sqlite3.connect(self.db_path, timeout=30)
 
         conn.row_factory = sqlite3.Row
 
@@ -61,32 +57,19 @@ class DatabaseManager:
 
             cursor = conn.execute(sql, params)
 
-            return [
-                dict(row)
-                for row in cursor.fetchall()
-            ]
+            return [dict(row) for row in cursor.fetchall()]
 
     def _execute_write(self, sql, params):
 
         with self._get_connection() as conn:
 
-            if (
-                isinstance(params, list)
-                and params
-                and isinstance(params[0], tuple)
-            ):
+            if isinstance(params, list) and params and isinstance(params[0], tuple):
 
-                cursor = conn.executemany(
-                    sql,
-                    params
-                )
+                cursor = conn.executemany(sql, params)
 
             else:
 
-                cursor = conn.execute(
-                    sql,
-                    params
-                )
+                cursor = conn.execute(sql, params)
 
             return cursor.rowcount
 
@@ -98,7 +81,8 @@ class DatabaseManager:
 
         with self._get_connection() as conn:
 
-            conn.executescript("""
+            conn.executescript(
+                """
 
                 CREATE TABLE IF NOT EXISTS raw_events (
 
@@ -259,30 +243,19 @@ class DatabaseManager:
                 CREATE INDEX IF NOT EXISTS idx_group_members_anomaly
                 ON anomaly_group_members(anomaly_id);
 
-            """)
+            """
+            )
 
             migrations = {
-
-                "raw_events": [
-                    ("feature_processed_at", "TIMESTAMP")
-                ],
-
-                "extracted_features": [
-                    ("anomaly_evaluated_at", "TIMESTAMP")
-                ]
-
+                "raw_events": [("feature_processed_at", "TIMESTAMP")],
+                "extracted_features": [("anomaly_evaluated_at", "TIMESTAMP")],
             }
 
             for table, columns in migrations.items():
 
                 existing = {
-
                     row["name"]
-
-                    for row in conn.execute(
-                        f"PRAGMA table_info({table})"
-                    ).fetchall()
-
+                    for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
                 }
 
                 for column, column_type in columns:
@@ -290,14 +263,10 @@ class DatabaseManager:
                     if column not in existing:
 
                         conn.execute(
-                            f"ALTER TABLE {table} "
-                            f"ADD COLUMN {column} {column_type}"
+                            f"ALTER TABLE {table} " f"ADD COLUMN {column} {column_type}"
                         )
 
-        log.info(
-            "database_initialized",
-            path=self.db_path
-        )
+        log.info("database_initialized", path=self.db_path)
 
     # ==================================================
     # RAW EVENTS
@@ -336,20 +305,17 @@ class DatabaseManager:
                 event_id,
                 self._current_timestamp(),
                 source_system,
-                json.dumps(
-                    raw_payload,
-                    sort_keys=True,
-                    ensure_ascii=False
-                ),
+                json.dumps(raw_payload, sort_keys=True, ensure_ascii=False),
                 event_hash,
                 collection_method,
                 retention_class,
-            )
+            ),
         )
 
     def get_raw_events_for_feature_extraction(self):
 
-        results = self._execute_read("""
+        results = self._execute_read(
+            """
 
             SELECT
                 r.event_id,
@@ -375,24 +341,20 @@ class DatabaseManager:
 
             LIMIT 500
 
-        """)
+        """
+        )
 
         for row in results:
 
             try:
 
-                row["raw_payload"] = json.loads(
-                    row["raw_payload"]
-                )
+                row["raw_payload"] = json.loads(row["raw_payload"])
 
             except (TypeError, json.JSONDecodeError):
 
                 row["raw_payload"] = {}
 
-                log.warning(
-                    "invalid_raw_payload",
-                    event_id=row["event_id"]
-                )
+                log.warning("invalid_raw_payload", event_id=row["event_id"])
 
         return results
 
@@ -401,9 +363,7 @@ class DatabaseManager:
         if not event_ids:
             return 0
 
-        placeholders = ",".join(
-            "?" for _ in event_ids
-        )
+        placeholders = ",".join("?" for _ in event_ids)
 
         sql = f"""
 
@@ -416,11 +376,7 @@ class DatabaseManager:
         """
 
         return self._execute_write(
-            sql,
-            tuple(
-                [self._current_timestamp()]
-                + list(event_ids)
-            )
+            sql, tuple([self._current_timestamp()] + list(event_ids))
         )
 
     # ==================================================
@@ -449,14 +405,12 @@ class DatabaseManager:
 
         """
 
-        return self._execute_write(
-            sql,
-            features
-        )
+        return self._execute_write(sql, features)
 
     def get_features_for_anomaly_inference(self):
 
-        results = self._execute_read("""
+        results = self._execute_read(
+            """
 
             SELECT
                 feature_id,
@@ -472,7 +426,8 @@ class DatabaseManager:
 
             LIMIT 1000
 
-        """)
+        """
+        )
 
         for row in results:
 
@@ -482,9 +437,7 @@ class DatabaseManager:
 
                 if isinstance(vector, str):
 
-                    row["feature_vector"] = json.loads(
-                        vector
-                    )
+                    row["feature_vector"] = json.loads(vector)
 
                 elif not isinstance(vector, dict):
 
@@ -494,10 +447,7 @@ class DatabaseManager:
 
                 row["feature_vector"] = {}
 
-                log.warning(
-                    "invalid_feature_vector",
-                    feature_id=row["feature_id"]
-                )
+                log.warning("invalid_feature_vector", feature_id=row["feature_id"])
 
         return results
 
@@ -506,9 +456,7 @@ class DatabaseManager:
         if not feature_ids:
             return 0
 
-        placeholders = ",".join(
-            "?" for _ in feature_ids
-        )
+        placeholders = ",".join("?" for _ in feature_ids)
 
         sql = f"""
 
@@ -521,11 +469,7 @@ class DatabaseManager:
         """
 
         return self._execute_write(
-            sql,
-            tuple(
-                [self._current_timestamp()]
-                + list(feature_ids)
-            )
+            sql, tuple([self._current_timestamp()] + list(feature_ids))
         )
 
     # ==================================================
@@ -557,10 +501,7 @@ class DatabaseManager:
 
         """
 
-        return self._execute_write(
-            sql,
-            anomalies
-        )
+        return self._execute_write(sql, anomalies)
 
     def insert_anomaly_features_links(self, links):
 
@@ -580,13 +521,9 @@ class DatabaseManager:
 
         """
 
-        return self._execute_write(
-            sql,
-            links
-        )
+        return self._execute_write(sql, links)
 
     def persist_anomalies(self, anomalies, links):
-
         """
         Persist anomaly records and their feature relationships
         atomically.
@@ -597,7 +534,8 @@ class DatabaseManager:
 
         with self._get_connection() as conn:
 
-            conn.executemany("""
+            conn.executemany(
+                """
 
                 INSERT INTO anomalies
                 (
@@ -615,11 +553,14 @@ class DatabaseManager:
 
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 
-            """, anomalies)
+            """,
+                anomalies,
+            )
 
             if links:
 
-                conn.executemany("""
+                conn.executemany(
+                    """
 
                     INSERT INTO anomaly_features
                     (
@@ -630,13 +571,16 @@ class DatabaseManager:
 
                     VALUES (?, ?, ?)
 
-                """, links)
+                """,
+                    links,
+                )
 
         return len(anomalies)
 
     def get_ungrouped_anomalies(self):
 
-        return self._execute_read("""
+        return self._execute_read(
+            """
 
             SELECT a.*
 
@@ -655,20 +599,15 @@ class DatabaseManager:
 
             ORDER BY a.first_seen ASC
 
-        """)
+        """
+        )
 
-    def update_anomaly_status(
-        self,
-        anomaly_ids,
-        status
-    ):
+    def update_anomaly_status(self, anomaly_ids, status):
 
         if not anomaly_ids:
             return 0
 
-        placeholders = ",".join(
-            "?" for _ in anomaly_ids
-        )
+        placeholders = ",".join("?" for _ in anomaly_ids)
 
         sql = f"""
 
@@ -680,21 +619,14 @@ class DatabaseManager:
 
         """
 
-        return self._execute_write(
-            sql,
-            tuple(
-                [status] + list(anomaly_ids)
-            )
-        )
+        return self._execute_write(sql, tuple([status] + list(anomaly_ids)))
 
     def get_sources_for_anomalies(self, anomaly_ids):
 
         if not anomaly_ids:
             return []
 
-        placeholders = ",".join(
-            "?" for _ in anomaly_ids
-        )
+        placeholders = ",".join("?" for _ in anomaly_ids)
 
         sql = f"""
 
@@ -714,29 +646,20 @@ class DatabaseManager:
 
         """
 
-        results = self._execute_read(
-            sql,
-            tuple(anomaly_ids)
-        )
+        results = self._execute_read(sql, tuple(anomaly_ids))
 
-        return [
-            row["source_system"]
-            for row in results
-        ]
+        return [row["source_system"] for row in results]
 
     # ==================================================
     # GROUPS
     # ==================================================
 
-    def insert_anomaly_group(
-        self,
-        group_data,
-        member_tuples
-    ):
+    def insert_anomaly_group(self, group_data, member_tuples):
 
         with self._get_connection() as conn:
 
-            conn.execute("""
+            conn.execute(
+                """
 
                 INSERT INTO anomaly_groups
                 (
@@ -751,19 +674,22 @@ class DatabaseManager:
 
                 VALUES (?, ?, ?, ?, ?, ?, ?)
 
-            """, (
-                group_data["group_id"],
-                group_data["primary_type"],
-                group_data["description"],
-                group_data["emergence_index_epsilon"],
-                group_data["coherence_kappa"],
-                group_data["cross_domain_span_xi"],
-                self._current_timestamp(),
-            ))
+            """,
+                (
+                    group_data["group_id"],
+                    group_data["primary_type"],
+                    group_data["description"],
+                    group_data["emergence_index_epsilon"],
+                    group_data["coherence_kappa"],
+                    group_data["cross_domain_span_xi"],
+                    self._current_timestamp(),
+                ),
+            )
 
             if member_tuples:
 
-                conn.executemany("""
+                conn.executemany(
+                    """
 
                     INSERT INTO anomaly_group_members
                     (
@@ -774,24 +700,24 @@ class DatabaseManager:
 
                     VALUES (?, ?, ?)
 
-                """, member_tuples)
+                """,
+                    member_tuples,
+                )
 
             log.info(
                 "anomaly_group_inserted",
                 group_id=group_data["group_id"],
-                members=len(member_tuples)
+                members=len(member_tuples),
             )
 
             return len(member_tuples)
 
     def get_top_groups_by_emergence(self, k=5):
 
-        k = max(
-            1,
-            min(int(k), 100)
-        )
+        k = max(1, min(int(k), 100))
 
-        return self._execute_read("""
+        return self._execute_read(
+            """
 
             SELECT *
 
@@ -801,11 +727,14 @@ class DatabaseManager:
 
             LIMIT ?
 
-        """, (k,))
+        """,
+            (k,),
+        )
 
     def get_group_details(self, group_id):
 
-        results = self._execute_read("""
+        results = self._execute_read(
+            """
 
             SELECT *
 
@@ -813,7 +742,9 @@ class DatabaseManager:
 
             WHERE group_id = ?
 
-        """, (group_id,))
+        """,
+            (group_id,),
+        )
 
         return results[0] if results else None
 
@@ -832,20 +763,23 @@ class DatabaseManager:
 
         prov_id = str(uuid.uuid4())
 
-        self._execute_write("""
+        self._execute_write(
+            """
 
             INSERT INTO provenance_records
             VALUES (?, ?, ?, ?, ?, ?, ?)
 
-        """, (
-            prov_id,
-            entity_type,
-            entity_id,
-            process_description,
-            system_actor,
-            self._current_timestamp(),
-            integrity_hash,
-        ))
+        """,
+            (
+                prov_id,
+                entity_type,
+                entity_id,
+                process_description,
+                system_actor,
+                self._current_timestamp(),
+                integrity_hash,
+            ),
+        )
 
         return prov_id
 
@@ -864,19 +798,22 @@ class DatabaseManager:
 
         log_id = str(uuid.uuid4())
 
-        self._execute_write("""
+        self._execute_write(
+            """
 
             INSERT INTO governance_log
             VALUES (?, ?, ?, ?, ?, ?, ?)
 
-        """, (
-            log_id,
-            entity_type,
-            entity_id,
-            actor,
-            action,
-            purpose,
-            self._current_timestamp(),
-        ))
+        """,
+            (
+                log_id,
+                entity_type,
+                entity_id,
+                actor,
+                action,
+                purpose,
+                self._current_timestamp(),
+            ),
+        )
 
         return log_id

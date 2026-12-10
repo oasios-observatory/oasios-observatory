@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # oasios/s_generator/abbreviator_s.py
 
-"""Generate compact identifiers for speculative ASI scenarios."""
+"""Generate compact identifiers for speculative_mini_v1_1.txt ASI scenarios."""
 
 from typing import Any
 

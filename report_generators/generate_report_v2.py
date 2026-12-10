@@ -119,7 +119,14 @@ def extract_human_title(narrative: str) -> str:
 def load_scenarios() -> pd.DataFrame:
     """Loads and preprocesses only Evidence-Based Scenarios (ev_scenarios)."""
     # Focusing only on ev_scenarios as requested
-    query = "SELECT id, params, narrative, signals FROM ev_scenarios WHERE params IS NOT NULL"
+    query = """
+        SELECT s.id, sp.parameters_json AS params,
+               json_extract(s.scenario_json, '$.scenario_content.narrative') AS narrative,
+               json_extract(s.scenario_json, '$.metadata.provenance.signals') AS signals
+        FROM scenarios s
+        LEFT JOIN scenario_parameters sp ON sp.scenario_id = s.id
+        WHERE s.generation_method = 'evidence_based' AND sp.parameters_json IS NOT NULL
+    """
     try:
         with closing(get_conn()) as conn:
             raw = pd.read_sql_query(query, conn)
@@ -349,7 +356,7 @@ def build_project_info_page(styles):
         # --- DISCLAIMER ---
         Paragraph("🚨 <b>CRITICAL DISCLAIMER</b>", styles["Heading2"]),
         Paragraph(
-            "This report and the scenarios within are based on **speculative modeling and hypothesis testing** using parameterized inputs and evidence traceability from non-verified signals. The results (including X-Risk scores) are **synthetic projections** and should not be interpreted as accurate predictions of future events. This tool is for **research, academic, and educational purposes only** to explore the parameter space of potential ASI risks. Reliance on this data for real-world policy or investment decisions is strictly discouraged.",
+            "This report and the scenarios within are based on **speculative_mini_v1_1.txt modeling and hypothesis testing** using parameterized inputs and evidence traceability from non-verified signals. The results (including X-Risk scores) are **synthetic projections** and should not be interpreted as accurate predictions of future events. This tool is for **research, academic, and educational purposes only** to explore the parameter space of potential ASI risks. Reliance on this data for real-world policy or investment decisions is strictly discouraged.",
             disclaimer_style  # Use the correctly retrieved style object
         ),
         Spacer(1, 12),
@@ -367,7 +374,7 @@ def build_project_info_page(styles):
         Paragraph(
             "<ol>"
             "<li>**Trajectory Mapping:** Simulate detailed ASI evolution paths (2025–2100) across various substrates and architectures.</li>"
-            "<li>**Precursor Integration:** Incorporate speculative and historical early signals (e.g., covert swarm-like ASIs in 2010–2025) to establish scenario provenance.</li>"
+            "<li>**Precursor Integration:** Incorporate speculative_mini_v1_1.txt and historical early signals (e.g., covert swarm-like ASIs in 2010–2025) to establish scenario provenance.</li>"
             "<li>**Database Development:** Populate a comprehensive scenario database, continually refined and diversified through LLM-assisted review.</li>"
             "<li>**Foresight Rigor:** Implement rigorous methodological layers, including meta-analysis and metric-based scoring, to evaluate scenario logic and plausibility.</li>"
             "</ol>",

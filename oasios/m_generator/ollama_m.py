@@ -1,6 +1,10 @@
 # oasios/m_generator/ollama_m.py
 
+import re
 import subprocess
+
+from oasios.config import settings
+
 
 def format_asi_core(core):
     origin = core.get("origin", {})
@@ -17,9 +21,11 @@ def format_asi_core(core):
         f"Goal: {core.get('goal', 'unknown')}"
     )
 
+
 def generate_multi_asi_narrative(title, asis):
     asi_descriptions = "\n".join(
-        f"ASI {asi['id']} ({asi['title']}): {format_asi_core(asi['core_parameters'])}" for asi in asis
+        f"ASI {asi['id']} ({asi['title']}): {format_asi_core(asi['core_parameters'])}"
+        for asi in asis
     )
 
     prompt = f"""
@@ -42,12 +48,15 @@ Your report should be approximately 700 words.
 
     process = None
     try:
+        model_name = settings.ollama_preferred_model
+        if "qwen3" in model_name.lower() and "/no_think" not in prompt:
+            prompt = f"{prompt.rstrip()}\n/no_think"
         process = subprocess.Popen(
-            ["ollama", "run", "llama3:8b"],
+            ["ollama", "run", model_name],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True
+            text=True,
         )
 
         output, error = process.communicate(input=prompt, timeout=600)
@@ -58,7 +67,14 @@ Your report should be approximately 700 words.
         if not output.strip():
             raise ValueError("Received empty response from language model.")
 
-        return output.strip()
+        cleaned = re.sub(r"<think>.*?</think>", "", output, flags=re.DOTALL)
+        cleaned = re.sub(
+            r"^Thinking\.\.\.\n.*?\n\.\.\.done thinking\.\n*",
+            "",
+            cleaned,
+            flags=re.DOTALL,
+        )
+        return cleaned.strip()
 
     except subprocess.TimeoutExpired:
         if process:

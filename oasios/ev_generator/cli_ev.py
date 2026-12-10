@@ -48,10 +48,6 @@ def generate(n: int = typer.Option(
     typer.echo("\n✨ Done.\n")
 
 
-if __name__ == "__main__":
-    app()
-
-
 # ----------------------------------------------------
 # 2. COMMAND: evolve (Genetic Algorithm Process)
 # ----------------------------------------------------
