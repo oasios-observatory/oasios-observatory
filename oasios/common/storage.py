@@ -46,6 +46,7 @@ ALLOWED_GENERATION_METHODS = {
     "speculative_mini_v1_1.txt",
     "evidence_based",
     "genetic_algorithm",
+    "multi_asi",
 }
 
 
@@ -154,6 +155,7 @@ def get_conn() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
 
     conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("PRAGMA journal_mode = WAL")
 
     return conn
 
@@ -163,11 +165,70 @@ def get_conn() -> sqlite3.Connection:
 # ============================================================
 
 
+def _ensure_scenarios_schema_migration(conn: sqlite3.Connection) -> None:
+    """Ensure existing scenarios table has the current CHECK constraint and migrations table."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            id TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        )
+        """
+    )
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='scenarios'"
+    ).fetchone()
+    if not row or not row["sql"]:
+        return
+
+    table_sql = row["sql"]
+    if "'speculative_mini_v1_1.txt'" in table_sql and "'multi_asi'" in table_sql:
+        return
+
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(
+        """
+        CREATE TABLE scenarios_migrated (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            generation_method TEXT NOT NULL
+                CHECK (
+                    generation_method IN (
+                        'speculative',
+                        'speculative_mini_v1_1.txt',
+                        'evidence_based',
+                        'genetic_algorithm',
+                        'multi_asi'
+                    )
+                ),
+            scenario_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'generated'
+        );
+        INSERT INTO scenarios_migrated (
+            id, title, generation_method, scenario_json, created_at, updated_at, status
+        )
+        SELECT id, title, generation_method, scenario_json, created_at, updated_at, status
+        FROM scenarios;
+        DROP TABLE scenarios;
+        ALTER TABLE scenarios_migrated RENAME TO scenarios;
+        CREATE INDEX IF NOT EXISTS idx_scenarios_method ON scenarios(generation_method);
+        CREATE INDEX IF NOT EXISTS idx_scenarios_created ON scenarios(created_at);
+        """
+    )
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)",
+        ("v1_scenarios_check_and_wal", _now()),
+    )
+
+
 def init_db() -> None:
     """Create all OASIOS database tables."""
 
     with get_conn() as conn:
-
+        _ensure_scenarios_schema_migration(conn)
         conn.executescript(
             """
 
@@ -185,7 +246,8 @@ def init_db() -> None:
                         'speculative',
                         'speculative_mini_v1_1.txt',
                         'evidence_based',
-                        'genetic_algorithm'
+                        'genetic_algorithm',
+                        'multi_asi'
                     )
                 ),
 

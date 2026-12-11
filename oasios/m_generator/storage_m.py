@@ -12,7 +12,7 @@ def save_multi_asi_briefing(scenario: dict) -> str:
     meta["last_updated"] = now
     meta.setdefault("version", 1)
     meta.setdefault("source", "multi_asi_v3")
-    meta["generation_method"] = "evidence_based"
+    meta["generation_method"] = "multi_asi"
     meta["asi_count"] = len(scenario.get("asis", []))
 
     return save_scenario(
@@ -21,5 +21,5 @@ def save_multi_asi_briefing(scenario: dict) -> str:
             "asi_count": meta["asi_count"],
             "source": meta["source"],
         },
-        generation_method="evidence_based",
+        generation_method="multi_asi",
     )
