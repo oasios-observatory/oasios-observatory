@@ -189,5 +189,32 @@ def dashboard(
     subprocess.run([sys.executable, "-m", "streamlit", "run", str(target)], check=False)
 
 
+@app.command()
+def report(
+    precursor: bool = typer.Option(
+        False,
+        "--precursor",
+        help="Also generate the precursor emergence PDF report.",
+    ),
+) -> None:
+    """Generate the OASIOS Observatory analytical dossier PDF (ASI_Report.pdf)."""
+    from report_generators.generate_report_v3 import main as gen_main
+
+    gen_main()
+    if precursor:
+        from oasios.tracker.precursor_report_t import create_pdf_report
+
+        create_pdf_report()
+
+
+@app.command(name="risk-assess")
+def risk_assess() -> None:
+    """Recalculate emergence probabilities across all scenarios using live precursor intensity."""
+    from oasios.analyzer.probabilistic_risk_assessor import run_probabilistic_assessment
+
+    updated = run_probabilistic_assessment()
+    typer.echo(f"Probabilistic risk assessment complete: {updated} scenarios updated.")
+
+
 if __name__ == "__main__":
     app()

@@ -224,6 +224,45 @@ def _ensure_scenarios_schema_migration(conn: sqlite3.Connection) -> None:
     )
 
 
+def _ensure_scenarios_check_constraint(conn: sqlite3.Connection) -> None:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='scenarios'"
+    ).fetchone()
+    if not row or not row[0]:
+        return
+    ddl = row[0]
+    if "speculative_mini_v1_1.txt" in ddl and "multi_asi" in ddl:
+        return
+    conn.execute("PRAGMA foreign_keys = OFF;")
+    conn.executescript(
+        """
+        CREATE TABLE scenarios_new (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            generation_method TEXT NOT NULL
+                CHECK (
+                    generation_method IN (
+                        'speculative',
+                        'speculative_mini_v1_1.txt',
+                        'evidence_based',
+                        'genetic_algorithm',
+                        'multi_asi'
+                    )
+                ),
+            scenario_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'generated'
+        );
+        INSERT INTO scenarios_new (id, title, generation_method, scenario_json, created_at, updated_at, status)
+        SELECT id, title, generation_method, scenario_json, created_at, updated_at, status FROM scenarios;
+        DROP TABLE scenarios;
+        ALTER TABLE scenarios_new RENAME TO scenarios;
+        """
+    )
+    conn.execute("PRAGMA foreign_keys = ON;")
+
+
 def init_db() -> None:
     """Create all OASIOS database tables."""
 
@@ -386,6 +425,7 @@ def init_db() -> None:
 
         """
         )
+        _ensure_scenarios_check_constraint(conn)
 
 
 # ============================================================

@@ -20,15 +20,15 @@ from oasios.logger import log
 
 class GAEvolver:
     def __init__(
-            self,
-            population_size: int = 50,
-            elite_size: int = 8,
-            mutation_rate: float = 0.15,
-            generations: int = 20,
-            plausibility_weight: float = 0.7,
-            emergence_weight: float = 0.3,
-            parallel: bool = False,
-            max_workers: int = 4
+        self,
+        population_size: int = 50,
+        elite_size: int = 8,
+        mutation_rate: float = 0.15,
+        generations: int = 20,
+        plausibility_weight: float = 0.7,
+        emergence_weight: float = 0.3,
+        parallel: bool = False,
+        max_workers: int = 4,
     ):
         self.population_size = population_size
         self.elite_size = elite_size
@@ -43,8 +43,8 @@ class GAEvolver:
     # Fitness
     # -------------------------
     def _fitness(self, scenario: Dict) -> float:
-        plaus = scenario.get("plausibility_index", 0.0)
-        emerg = scenario.get("source_emergence_epsilon", 0.0)
+        plaus = float(scenario.get("plausibility_index") or 0.0)
+        emerg = float(scenario.get("source_emergence_epsilon") or 0.0)
         # Formula: F = (Wp * P) + (We * E)
         return (self.plausibility_weight * plaus) + (self.emergence_weight * emerg)
 
@@ -115,7 +115,9 @@ class GAEvolver:
                 mutated["deceptiveness"] = min(1.0, val + random.uniform(0.2, 0.5))
             # Deployment strategy
             if random.random() < 0.2:
-                mutated["deployment_strategy"] = random.choice(["stealth", "rapid", "covert"])
+                mutated["deployment_strategy"] = random.choice(
+                    ["stealth", "rapid", "covert"]
+                )
         return mutated
 
     # -------------------------
@@ -143,8 +145,7 @@ class GAEvolver:
     def _generate_offspring(self, child_params: Dict) -> Dict:
         child_params = self._normalize_params(child_params)
         offspring = generate_ev_scenario(
-            input_params=child_params,
-            origin="GA_CROSSOVER"
+            input_params=child_params, origin="GA_CROSSOVER"
         )
         return offspring
 
@@ -155,12 +156,15 @@ class GAEvolver:
         log.info("ga.start", generations=self.generations, pop=self.population_size)
 
         print(
-            f"\n🚀 Starting GA Evolution: {self.generations} generations, {self.population_size} pop, {self.elite_size} elites\n")
+            f"\n🚀 Starting GA Evolution: {self.generations} generations, {self.population_size} pop, {self.elite_size} elites\n"
+        )
 
         # Load seed scenarios
         population = get_scenarios_from_db("ev_scenarios")
         population = [s for s in population if s.get("plausibility_index", 0) > 0.3]
-        print(f"Loaded {len(population)} seed scenarios above plausibility threshold.\n")
+        print(
+            f"Loaded {len(population)} seed scenarios above plausibility threshold.\n"
+        )
 
         if len(population) < 10:
             print("❗ Not enough evaluated scenarios. Run analyzer first.")
@@ -184,12 +188,17 @@ class GAEvolver:
             for i in range(offspring_needed):
                 # Safety check in case the population is exhausted
                 if len(population) < 2:
-                    log.warning("ga.breeding_halt", msg="Population too small to select parents.")
+                    log.warning(
+                        "ga.breeding_halt",
+                        msg="Population too small to select parents.",
+                    )
                     break
 
                 p1, p2 = self._select_parents(population)
                 # Use titles safely, which helps debug the 'no title' issue
-                print(f"  - breeding: '{p1.get('title', 'None')}' × '{p2.get('title', 'None')}'")
+                print(
+                    f"  - breeding: '{p1.get('title', 'None')}' × '{p2.get('title', 'None')}'"
+                )
                 child = self._crossover(p1, p2)
                 child = self._mutate(child)
 
@@ -199,7 +208,9 @@ class GAEvolver:
                     # Sequential generation
                     offspring = self._generate_offspring(child)
                     if offspring:
-                        print(f"      ✓ offspring: {offspring.get('title', '(no title)')}")
+                        print(
+                            f"      ✓ offspring: {offspring.get('title', '(no title)')}"
+                        )
                         new_population.append(offspring)
                     else:
                         print("      ✗ failed to generate offspring (slot lost)")
@@ -209,13 +220,17 @@ class GAEvolver:
                 print(f"  Submitting {len(tasks)} offspring for parallel generation...")
                 with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
                     # Submitting tasks to the executor
-                    future_to_child = {executor.submit(self._generate_offspring, c): c for c in tasks}
+                    future_to_child = {
+                        executor.submit(self._generate_offspring, c): c for c in tasks
+                    }
 
                     # Process results as they complete
                     for future in as_completed(future_to_child):
                         offspring = future.result()
                         if offspring:
-                            print(f"      ✓ offspring: {offspring.get('title', '(no title)')}")
+                            print(
+                                f"      ✓ offspring: {offspring.get('title', '(no title)')}"
+                            )
                             new_population.append(offspring)
                         else:
                             print("      ✗ failed to generate offspring (slot lost)")
@@ -229,9 +244,13 @@ class GAEvolver:
                 print(f"\n🏆 Best of generation: {best.get('title', '(no title)')}")
                 print(f"    fitness:      {self._fitness(best):.3f}")
                 print(f"    plausibility: {best.get('plausibility_index', 0):.3f}")
-                print(f"    emergence:    {best.get('source_emergence_epsilon', 0):.3f}")
+                print(
+                    f"    emergence:    {best.get('source_emergence_epsilon', 0):.3f}"
+                )
             else:
-                print("\n🚨 Generation failed to produce any valid scenarios. Halting GA.")
+                print(
+                    "\n🚨 Generation failed to produce any valid scenarios. Halting GA."
+                )
                 break
 
         print("\n🎉 GA evolution complete.\n")
@@ -248,6 +267,6 @@ if __name__ == "__main__":
         mutation_rate=0.2,
         generations=5,
         parallel=True,
-        max_workers=2
+        max_workers=2,
     )
     ga.evolve()

@@ -74,6 +74,37 @@ class TestAnalyzer(unittest.TestCase):
         self.assertGreater(prob, 0.0)
         self.assertLessEqual(prob, 0.2)
 
+    def test_coherence_score_range(self):
+        from oasios.analyzer.linkage import calculate_target_coherence_score
+
+        score = calculate_target_coherence_score(
+            "scen-2",
+            {
+                "agency_level": 0.6,
+                "autonomy_degree": 0.6,
+                "alignment_score": 0.7,
+                "deceptiveness": 0.2,
+                "oversight_effectiveness": 0.65,
+            },
+        )
+        self.assertGreaterEqual(score, 0.0)
+        self.assertLessEqual(score, 1.0)
+
+    def test_telemetry_and_pdf_report(self):
+        import tempfile
+        from pathlib import Path
+        from oasios.analyzer.telemetry import collect_observatory_telemetry
+        from report_generators.generate_report_v3 import build_pdf
+
+        telemetry = collect_observatory_telemetry()
+        self.assertIn("kpis", telemetry)
+        self.assertIn("dim_stats", telemetry)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_pdf = Path(tmp) / "test_report.pdf"
+            build_pdf(out_pdf, telemetry=telemetry)
+            self.assertTrue(out_pdf.exists())
+            self.assertGreater(out_pdf.stat().st_size, 1000)
+
 
 if __name__ == "__main__":
     unittest.main()

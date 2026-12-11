@@ -38,6 +38,54 @@ def _strip_ansi(value: str) -> str:
 
 
 st.set_page_config(page_title="OASIOS Observatory", layout="wide")
+
+st.markdown(
+    """
+    <style>
+    .stApp {
+        background-color: #FFFDF5;
+        color: #1C1917;
+    }
+    section[data-testid="stSidebar"] {
+        background-color: #FEF3C7;
+        border-right: 1px solid #FDE68A;
+    }
+    .stButton > button, .stDownloadButton > button {
+        background-color: #FEF3C7;
+        color: #78350F;
+        border: 1px solid #F59E0B;
+        border-radius: 8px;
+        font-weight: 600;
+    }
+    .stButton > button:hover, .stDownloadButton > button:hover {
+        background-color: #FDE68A;
+        color: #451A03;
+        border-color: #D97706;
+    }
+    div[data-baseweb="tab-list"] {
+        gap: 6px;
+        border-bottom: 2px solid #FDE68A;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        background-color: #FEF3C7;
+        color: #92400E;
+        border-bottom: 3px solid #D97706;
+        border-radius: 6px 6px 0 0;
+        font-weight: 700;
+    }
+    div[data-testid="stExpander"] {
+        background-color: #FFFBEB;
+        border: 1px solid #FCD34D;
+        border-radius: 8px;
+    }
+    h1, h2, h3 {
+        color: #78350F;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("OASIOS Observatory")
 st.caption(
     "Open Artificial Superintelligence Scenario Observatory — "
@@ -174,14 +222,14 @@ def load_precursor_patterns() -> list[dict]:
 
 # ───────────────────── Sidebar Quick Actions ─────────────────────
 st.sidebar.header("Quick Actions")
-if st.sidebar.button("Refresh Data", use_container_width=True):
+if st.sidebar.button("Refresh Data", width="stretch"):
     st.cache_data.clear()
     st.rerun()
 
-if st.sidebar.button("System Status (oasios status)", use_container_width=True):
+if st.sidebar.button("System Status (oasios status)", width="stretch"):
     _run_cli(["status"], "oasios status")
 
-if st.sidebar.button("Tracker Sweep (oasios tracker sweep)", use_container_width=True):
+if st.sidebar.button("Tracker Sweep (oasios tracker sweep)", width="stretch"):
     _run_cli(["tracker", "sweep"], "oasios tracker sweep")
 
 # Command output console (always visible when a command has run)
@@ -262,9 +310,9 @@ with tab_explore:
 
         trend_styles = {
             "increasing": ("Increasing", "#ff4757"),
-            "rising": ("Rising", "#ff6b6b"),
+            "rising": ("Rising", "#D97706"),
             "decreasing": ("Decreasing", "#2ed573"),
-            "undetermined": ("Undetermined", "#ffa502"),
+            "undetermined": ("Undetermined", "#F59E0B"),
             "stable": ("Stable", "#636e72"),
         }
 
@@ -360,16 +408,18 @@ with tab_explore:
                 },
                 color_discrete_map={
                     "increasing": "#ff4757",
-                    "rising": "#ff6b6b",
+                    "rising": "#D97706",
                     "stable": "#8c8c8c",
-                    "undetermined": "#ffa502",
+                    "undetermined": "#F59E0B",
                     "decreasing": "#2ed573",
                 },
                 title="ASI Scenario Space<br><sup>Size = Probability • Color = Trend</sup>",
             )
             fig.update_traces(marker=dict(line=dict(width=1.2, color="black")))
-            fig.update_layout(height=700)
-            st.plotly_chart(fig, use_container_width=True)
+            fig.update_layout(
+                height=700, paper_bgcolor="#FFFDF5", plot_bgcolor="#FFFBEB"
+            )
+            st.plotly_chart(fig, width="stretch")
 
 # ── TAB 2: GENERATORS & EVOLUTION ───────────────────────────────
 with tab_gen:
@@ -379,7 +429,7 @@ with tab_gen:
     with c1:
         st.markdown("#### Speculative Generator (`oasios generate`)")
         s_n = st.number_input("Count (speculative)", min_value=1, max_value=20, value=1)
-        if st.button("Run Speculative Generator", use_container_width=True):
+        if st.button("Run Speculative Generator", width="stretch"):
             _run_cli(
                 ["generate", "-n", str(int(s_n))], f"oasios generate -n {int(s_n)}"
             )
@@ -388,7 +438,7 @@ with tab_gen:
         ev_n = st.number_input(
             "Count (evidence-based)", min_value=1, max_value=20, value=1
         )
-        if st.button("Run Evidence-Based Generator", use_container_width=True):
+        if st.button("Run Evidence-Based Generator", width="stretch"):
             _run_cli(
                 ["ev-generate", "-n", str(int(ev_n))],
                 f"oasios ev-generate -n {int(ev_n)}",
@@ -396,7 +446,7 @@ with tab_gen:
 
         st.markdown("#### Multi-ASI Briefing (`oasios multi-generate`)")
         m_n = st.number_input("Number of ASIs", min_value=2, max_value=20, value=3)
-        if st.button("Generate Multi-ASI Briefing", use_container_width=True):
+        if st.button("Generate Multi-ASI Briefing", width="stretch"):
             _run_cli(
                 ["multi-generate", "-n", str(int(m_n))],
                 f"oasios multi-generate -n {int(m_n)}",
@@ -410,7 +460,7 @@ with tab_gen:
         ga_no_parallel = st.checkbox(
             "Disable parallel execution (--no-parallel)", value=True
         )
-        if st.button("Run GA Evolution", use_container_width=True):
+        if st.button("Run GA Evolution", width="stretch"):
             args = [
                 "evolve",
                 "-g",
@@ -430,7 +480,7 @@ with tab_gen:
         )
         an_c = st.number_input("Children per cycle", min_value=1, max_value=50, value=4)
         an_m = st.slider("Mutation rate", 0.0, 1.0, 0.08, 0.01)
-        if st.button("Run Analyzer GA (cli_analyzer)", use_container_width=True):
+        if st.button("Run Analyzer GA (cli_analyzer)", width="stretch"):
             _run_cmd(
                 [
                     sys.executable,
@@ -446,12 +496,10 @@ with tab_gen:
                 "python -m oasios.analyzer.cli_analyzer",
             )
 
-        if st.button("Run Probabilistic Risk Assessment", use_container_width=True):
-            _run_python(
-                "from oasios.analyzer.probabilistic_risk_assessor import run_probabilistic_assessment; "
-                "run_probabilistic_assessment()",
-                "probabilistic_risk_assessor",
-            )
+        if st.button(
+            "Run Probabilistic Risk Assessment (oasios risk-assess)", width="stretch"
+        ):
+            _run_cli(["risk-assess"], "oasios risk-assess")
 
 # ── TAB 3: TRACKER & PATTERNS ───────────────────────────────────
 with tab_tracker:
@@ -459,11 +507,11 @@ with tab_tracker:
     tc1, tc2 = st.columns([1, 2])
 
     with tc1:
-        if st.button("Run Full Sweep (tracker sweep)", use_container_width=True):
+        if st.button("Run Full Sweep (tracker sweep)", width="stretch"):
             _run_cli(["tracker", "sweep"], "oasios tracker sweep")
 
         top_k = st.number_input("Top-K patterns", min_value=1, max_value=100, value=5)
-        if st.button("List Patterns (tracker list-patterns)", use_container_width=True):
+        if st.button("List Patterns (tracker list-patterns)", width="stretch"):
             _run_cli(
                 ["tracker", "list-patterns", "-k", str(int(top_k))],
                 f"oasios tracker list-patterns -k {int(top_k)}",
@@ -472,16 +520,12 @@ with tab_tracker:
         if patterns:
             group_ids = [p["group_id"] for p in patterns]
             selected_gid = st.selectbox("Select Anomaly Group ID", options=group_ids)
-            if st.button(
-                "Generate Scenario Seed (tracker scenario)", use_container_width=True
-            ):
+            if st.button("Generate Scenario Seed (tracker scenario)", width="stretch"):
                 _run_cli(
                     ["tracker", "scenario", selected_gid],
                     f"oasios tracker scenario {selected_gid}",
                 )
-            if st.button(
-                "Generate Policy Report (tracker report)", use_container_width=True
-            ):
+            if st.button("Generate Policy Report (tracker report)", width="stretch"):
                 _run_cli(
                     ["tracker", "report", selected_gid],
                     f"oasios tracker report {selected_gid}",
@@ -492,7 +536,7 @@ with tab_tracker:
     with tc2:
         st.markdown("#### Stored Anomaly Groups")
         if patterns:
-            st.dataframe(pd.DataFrame(patterns), use_container_width=True)
+            st.dataframe(pd.DataFrame(patterns), width="stretch")
         else:
             st.write("No anomaly groups in `data/asi_precursors.db`.")
 
@@ -503,7 +547,7 @@ with tab_reports:
 
     with rc1:
         st.markdown("#### Database & Listing Commands")
-        if st.button("Run System Status (`oasios status`)", use_container_width=True):
+        if st.button("Run System Status (`oasios status`)", width="stretch"):
             _run_cli(["status"], "oasios status")
 
         list_method = st.selectbox(
@@ -514,18 +558,17 @@ with tab_reports:
                 "speculative_mini_v1_1.txt",
                 "evidence_based",
                 "genetic_algorithm",
+                "multi_asi",
             ],
         )
         list_limit = st.number_input("Limit", min_value=1, max_value=100, value=20)
-        if st.button("List Scenarios (`oasios list`)", use_container_width=True):
+        if st.button("List Scenarios (`oasios list`)", width="stretch"):
             args = ["list", "--limit", str(int(list_limit))]
             if list_method != "(all)":
                 args.extend(["--method", list_method])
             _run_cli(args, "oasios " + " ".join(args))
 
-        if st.button(
-            "List Multi-ASI Briefings (`cli_m list`)", use_container_width=True
-        ):
+        if st.button("List Multi-ASI Briefings (`cli_m list`)", width="stretch"):
             _run_cmd(
                 [sys.executable, "-m", "oasios.m_generator.cli_m", "list"],
                 "python -m oasios.m_generator.cli_m list",
@@ -533,28 +576,42 @@ with tab_reports:
 
     with rc2:
         st.markdown("#### PDF Report Generators")
+        if st.button("Generate Analytical Dossier (`oasios report`)", width="stretch"):
+            _run_cli(["report"], "oasios report")
+
         if st.button(
-            "Generate ASI Scenario PDF (`ASI_Report.pdf`)", use_container_width=True
+            "Generate Both PDFs (`oasios report --precursor`)", width="stretch"
         ):
-            _run_python(
-                "from report_generators.generate_report_v3 import main; main()",
-                "report_generators.generate_report_v3",
-            )
+            _run_cli(["report", "--precursor"], "oasios report --precursor")
 
-        pdf_path = PROJECT_ROOT / "ASI_Report.pdf"
-        if pdf_path.exists():
+        asi_pdfs = sorted(
+            PROJECT_ROOT.glob("ASI_Report*.pdf"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if asi_pdfs:
+            latest_pdf = asi_pdfs[0]
             st.download_button(
-                "Download ASI_Report.pdf",
-                data=pdf_path.read_bytes(),
-                file_name="ASI_Report.pdf",
+                f"Download {latest_pdf.name}",
+                data=latest_pdf.read_bytes(),
+                file_name=latest_pdf.name,
                 mime="application/pdf",
-                use_container_width=True,
+                width="stretch",
             )
 
-        if st.button("Generate Precursor PDF Report", use_container_width=True):
-            _run_python(
-                "from oasios.tracker.precursor_report_t import create_pdf_report; create_pdf_report()",
-                "oasios.tracker.precursor_report_t",
+        prec_pdfs = sorted(
+            (PROJECT_ROOT / "data").glob("ASI_Precursors_Emergence_Report*.pdf"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if prec_pdfs:
+            latest_prec = prec_pdfs[0]
+            st.download_button(
+                f"Download {latest_prec.name}",
+                data=latest_prec.read_bytes(),
+                file_name=latest_prec.name,
+                mime="application/pdf",
+                width="stretch",
             )
 
 st.caption("OASIOS Observatory — Unified Interactive Dashboard")

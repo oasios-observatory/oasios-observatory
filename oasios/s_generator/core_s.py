@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-#oasios/s_generator/core_s.py
+# oasios/s_generator/core_s.py
 
 """ OASIOS - Speculative ASI Scenario Generator
 
@@ -71,6 +71,7 @@ DEFAULT_ALIGNMENT_REFERENCE = "Human-defined alignment objectives"
 # =============================================================
 # EXCEPTIONS
 # =============================================================
+
 
 class ScenarioGenerationError(RuntimeError):
     """Raised when a scenario generation stage fails."""
@@ -153,6 +154,7 @@ COLLECTION_PARAMETERS = (
 # PIPELINE STAGE EXECUTION
 # =============================================================
 
+
 def _run_stage(
     stage: str,
     operation: Callable[[], Any],
@@ -180,6 +182,7 @@ def _run_stage(
 # =============================================================
 # PARAMETER VALIDATION
 # =============================================================
+
 
 def _validate_parameters(params: dict[str, Any]) -> None:
     """Validate sampled speculative_mini_v1_1.txt scenario parameters."""
@@ -218,10 +221,7 @@ def _validate_parameters(params: dict[str, Any]) -> None:
     # ---------------------------------------------------------
     for key in STRING_PARAMETERS:
         value = params[key]
-        if (
-            not isinstance(value, str)
-            or not value.strip()
-        ):
+        if not isinstance(value, str) or not value.strip():
             raise ScenarioGenerationError(
                 "parameter_validation",
                 f"Invalid categorical parameter: {key}",
@@ -247,11 +247,7 @@ def _validate_parameters(params: dict[str, Any]) -> None:
                 "Impact domains cannot be empty.",
             )
 
-        if any(
-            not isinstance(item, str)
-            or not item.strip()
-            for item in value
-        ):
+        if any(not isinstance(item, str) or not item.strip() for item in value):
             raise ScenarioGenerationError(
                 "parameter_validation",
                 f"Invalid collection values: {key}",
@@ -276,6 +272,7 @@ def _validate_parameters(params: dict[str, Any]) -> None:
 # GENERAL UTILITIES
 # =============================================================
 
+
 def _clamp(
     value: float,
     minimum: float = 0.0,
@@ -290,34 +287,35 @@ def _clamp(
 
 def _utc_now() -> str:
     """Return timezone-aware UTC timestamp."""
-    return datetime.now(
-        timezone.utc
-    ).isoformat()
+    return datetime.now(timezone.utc).isoformat()
 
 
 # =============================================================
 # SCENARIO TITLE
 # =============================================================
 
+
 def _generate_scenario_title(params: dict[str, Any]) -> str:
     """Generate a human-readable scenario title."""
-    origin = params["initial_origin"].replace(
-        "-",
-        " ",
-    ).title()
+    origin = (
+        params["initial_origin"]
+        .replace(
+            "-",
+            " ",
+        )
+        .title()
+    )
 
     architecture = params["architecture"].title()
     substrate = params["substrate"].title()
 
-    return (
-        f"{origin} {architecture} ASI "
-        f"on {substrate} Substrate"
-    )
+    return f"{origin} {architecture} ASI " f"on {substrate} Substrate"
 
 
 # =============================================================
 # TIMELINE CONVERSION
 # =============================================================
+
 
 def _convert_year_range(years: str) -> dict[str, int]:
     """
@@ -330,9 +328,7 @@ def _convert_year_range(years: str) -> dict[str, int]:
         2040+
     """
     if not isinstance(years, str):
-        raise ValueError(
-            "Timeline years must be a string."
-        )
+        raise ValueError("Timeline years must be a string.")
 
     years = years.strip()
 
@@ -342,9 +338,7 @@ def _convert_year_range(years: str) -> dict[str, int]:
     )
 
     if not match:
-        raise ValueError(
-            f"Invalid year range: {years}"
-        )
+        raise ValueError(f"Invalid year range: {years}")
 
     start_year = int(match.group(1))
     end_value = match.group(2)
@@ -355,19 +349,14 @@ def _convert_year_range(years: str) -> dict[str, int]:
 
     if end_value:
         if len(end_value) == 2:
-            end_year = (
-                (start_year // 100) * 100
-                + int(end_value)
-            )
+            end_year = (start_year // 100) * 100 + int(end_value)
             if end_year < start_year:
                 end_year += 100
         else:
             end_year = int(end_value)
 
         if end_year < start_year:
-            raise ValueError(
-                f"End year precedes start year: {years}"
-            )
+            raise ValueError(f"End year precedes start year: {years}")
 
         result["end_year"] = end_year
 
@@ -379,17 +368,17 @@ def _convert_timeline(phases: list[dict]) -> list[dict]:
     converted = []
 
     for phase in phases:
-        converted.append({
-            "phase": phase["phase"],
-            "years": _convert_year_range(
-                phase["years"]
-            ),
-            "description": phase["description"],
-            "milestones": phase.get(
-                "milestones",
-                [],
-            ),
-        })
+        converted.append(
+            {
+                "phase": phase["phase"],
+                "years": _convert_year_range(phase["years"]),
+                "description": phase["description"],
+                "milestones": phase.get(
+                    "milestones",
+                    [],
+                ),
+            }
+        )
 
     return converted
 
@@ -397,6 +386,7 @@ def _convert_timeline(phases: list[dict]) -> list[dict]:
 # =============================================================
 # TIMELINE VALIDATION
 # =============================================================
+
 
 def _validate_timeline(timeline: Any) -> None:
     """Validate generated legacy timeline structure."""
@@ -423,23 +413,16 @@ def _validate_timeline(timeline: Any) -> None:
         ):
             raise ScenarioGenerationError(
                 "timeline_validation",
-                f"Timeline phase {index} requires "
-                "phase, years and description.",
+                f"Timeline phase {index} requires " "phase, years and description.",
             )
 
-        if (
-            not isinstance(phase["phase"], str)
-            or len(phase["phase"].strip()) < 2
-        ):
+        if not isinstance(phase["phase"], str) or len(phase["phase"].strip()) < 2:
             raise ScenarioGenerationError(
                 "timeline_validation",
                 f"Timeline phase {index} has an invalid name.",
             )
 
-        if (
-            not isinstance(phase["years"], str)
-            or not phase["years"].strip()
-        ):
+        if not isinstance(phase["years"], str) or not phase["years"].strip():
             raise ScenarioGenerationError(
                 "timeline_validation",
                 f"Timeline phase {index} has invalid years.",
@@ -456,13 +439,8 @@ def _validate_timeline(timeline: Any) -> None:
 
         if "milestones" in phase:
             milestones = phase["milestones"]
-            if (
-                not isinstance(milestones, list)
-                or any(
-                    not isinstance(item, str)
-                    or not item.strip()
-                    for item in milestones
-                )
+            if not isinstance(milestones, list) or any(
+                not isinstance(item, str) or not item.strip() for item in milestones
             ):
                 raise ScenarioGenerationError(
                     "timeline_validation",
@@ -473,6 +451,7 @@ def _validate_timeline(timeline: Any) -> None:
 # =============================================================
 # QUANTITATIVE ASSESSMENT
 # =============================================================
+
 
 def _build_quantitative_assessment(
     params: dict[str, Any],
@@ -500,35 +479,21 @@ def _build_quantitative_assessment(
         "unknown": 0.0,
     }
 
-    oversight = oversight_mapping[
-        params["oversight_effectiveness"]
-    ]
+    oversight = oversight_mapping[params["oversight_effectiveness"]]
 
     # ---------------------------------------------------------
     # PROBABILITY HORIZON
     # ---------------------------------------------------------
-    years = [
-        phase["years"]
-        for phase in timeline
-    ]
+    years = [phase["years"] for phase in timeline]
 
     probability_horizon = {
-        "start_year": min(
-            item["start_year"]
-            for item in years
-        ),
+        "start_year": min(item["start_year"] for item in years),
     }
 
-    end_years = [
-        item["end_year"]
-        for item in years
-        if "end_year" in item
-    ]
+    end_years = [item["end_year"] for item in years if "end_year" in item]
 
     if end_years:
-        probability_horizon["end_year"] = max(
-            end_years
-        )
+        probability_horizon["end_year"] = max(end_years)
 
     # ---------------------------------------------------------
     # EMERGENCE PROBABILITY HEURISTIC
@@ -542,10 +507,7 @@ def _build_quantitative_assessment(
         + (1.0 - oversight) * 0.10
     )
 
-    detection_confidence = _clamp(
-        (1.0 - opacity) * 0.6
-        + oversight * 0.4
-    )
+    detection_confidence = _clamp((1.0 - opacity) * 0.6 + oversight * 0.4)
 
     confidence_values = [
         params["agency_level_confidence"],
@@ -553,10 +515,7 @@ def _build_quantitative_assessment(
         params["alignment_score_confidence"],
     ]
 
-    projection_confidence = _clamp(
-        sum(confidence_values)
-        / len(confidence_values)
-    )
+    projection_confidence = _clamp(sum(confidence_values) / len(confidence_values))
 
     # ---------------------------------------------------------
     # EXISTENTIAL RISK PROXY
@@ -570,9 +529,7 @@ def _build_quantitative_assessment(
         + (1.0 - oversight) * 0.15
     )
 
-    existential_score = int(
-        round(existential_risk * 10)
-    )
+    existential_score = int(round(existential_risk * 10))
 
     # ---------------------------------------------------------
     # RISK ASSESSMENT
@@ -587,9 +544,7 @@ def _build_quantitative_assessment(
         "political",
     ]
 
-    impact_domains = set(
-        params["impact_domains"]
-    )
+    impact_domains = set(params["impact_domains"])
 
     risk_assessment = {}
     base_weight = 1.0 / len(categories)
@@ -607,9 +562,7 @@ def _build_quantitative_assessment(
             else:
                 score_value *= 0.5
 
-            score = int(
-                round(score_value * 10)
-            )
+            score = int(round(score_value * 10))
 
         if index < len(categories) - 1:
             category_weight = round(
@@ -636,8 +589,7 @@ def _build_quantitative_assessment(
     return {
         "assessment_metadata": {
             "methodology": (
-                "Heuristic parameter-based assessment. "
-                "Not empirically calibrated."
+                "Heuristic parameter-based assessment. " "Not empirically calibrated."
             ),
             "methodology_version": "1.0",
             "assessor": "OASIOS speculative_mini_v1_1.txt generator",
@@ -677,6 +629,7 @@ def _build_quantitative_assessment(
 # SCENARIO CONSTRUCTION
 # =============================================================
 
+
 def _build_scenario(
     scenario_id: str,
     title: str,
@@ -689,11 +642,9 @@ def _build_scenario(
     """Construct a complete V2.2.0 scenario object."""
     now = _utc_now()
 
-    quantitative_assessment = (
-        _build_quantitative_assessment(
-            params,
-            timeline_phases,
-        )
+    quantitative_assessment = _build_quantitative_assessment(
+        params,
+        timeline_phases,
     )
 
     scenario = {
@@ -706,7 +657,6 @@ def _build_scenario(
         "scenario_code": scenario_code,
         "status": DEFAULT_STATUS,
         "related_scenarios": [],
-
         # -----------------------------------------------------
         # METADATA
         # -----------------------------------------------------
@@ -744,72 +694,51 @@ def _build_scenario(
             },
             "revision_history": [],
         },
-
         # -----------------------------------------------------
         # ORIGIN
         # -----------------------------------------------------
         "origin": {
             "initial_origin": params["initial_origin"],
-            "development_dynamics": (
-                params["development_dynamics"]
-            ),
+            "development_dynamics": (params["development_dynamics"]),
         },
-
         # -----------------------------------------------------
         # ARCHITECTURE
         # -----------------------------------------------------
         "architecture": {
             "type": params["architecture"],
-            "deployment_topology": (
-                params["deployment_topology"]
-            ),
+            "deployment_topology": (params["deployment_topology"]),
         },
-
         # -----------------------------------------------------
         # SUBSTRATE
         # -----------------------------------------------------
         "substrate": {
             "type": params["substrate"],
-            "deployment_environment": (
-                params["deployment_environment"]
-            ),
+            "deployment_environment": (params["deployment_environment"]),
             "resilience": params["substrate_resilience"],
         },
-
         # -----------------------------------------------------
         # OVERSIGHT
         # -----------------------------------------------------
         "oversight_structure": {
             "type": params["oversight_type"],
-            "effectiveness": (
-                params["oversight_effectiveness"]
-            ),
+            "effectiveness": (params["oversight_effectiveness"]),
             "control_surface": params["control_surface"],
         },
-
         # -----------------------------------------------------
         # CORE CAPABILITIES
         # -----------------------------------------------------
         "core_capabilities": {
             "agency_level": params["agency_level"],
-            "agency_level_confidence": (
-                params["agency_level_confidence"]
-            ),
+            "agency_level_confidence": (params["agency_level_confidence"]),
             "autonomy_degree": params["autonomy_degree"],
-            "autonomy_degree_confidence": (
-                params["autonomy_degree_confidence"]
-            ),
+            "autonomy_degree_confidence": (params["autonomy_degree_confidence"]),
             "alignment_score": params["alignment_score"],
-            "alignment_score_confidence": (
-                params["alignment_score_confidence"]
-            ),
+            "alignment_score_confidence": (params["alignment_score_confidence"]),
             "alignment_reference": params.get(
                 "alignment_reference",
                 DEFAULT_ALIGNMENT_REFERENCE,
             ),
-            "phenomenology_proxy_score": (
-                params["phenomenology_proxy_score"]
-            ),
+            "phenomenology_proxy_score": (params["phenomenology_proxy_score"]),
             "phenomenology_proxy_confidence": params.get(
                 "phenomenology_proxy_confidence",
                 0.3,
@@ -819,7 +748,6 @@ def _build_scenario(
                 "unknown",
             ),
         },
-
         # -----------------------------------------------------
         # GOALS AND BEHAVIOR
         # -----------------------------------------------------
@@ -842,36 +770,25 @@ def _build_scenario(
                 0.3,
             ),
         },
-
         # -----------------------------------------------------
         # IMPACT AND CONTROL
         # -----------------------------------------------------
         "impact_and_control": {
-            "impact_domains": sorted(
-                set(params["impact_domains"])
-            ),
-            "deployment_strategy": (
-                params["deployment_strategy"]
-            ),
+            "impact_domains": sorted(set(params["impact_domains"])),
+            "deployment_strategy": (params["deployment_strategy"]),
         },
-
         # -----------------------------------------------------
         # ASSESSMENT MATURITY
         # -----------------------------------------------------
-        "assessment_maturity": (
-            DEFAULT_ASSESSMENT_MATURITY
-        ),
-
+        "assessment_maturity": (DEFAULT_ASSESSMENT_MATURITY),
         # -----------------------------------------------------
         # ASSUMPTIONS
         # -----------------------------------------------------
         "assumptions": [],
-
         # -----------------------------------------------------
         # CAUSAL MECHANISMS
         # -----------------------------------------------------
         "causal_mechanisms": [],
-
         # -----------------------------------------------------
         # SCENARIO CONTENT
         # -----------------------------------------------------
@@ -882,14 +799,10 @@ def _build_scenario(
                 "phases": timeline_phases,
             },
         },
-
         # -----------------------------------------------------
         # QUANTITATIVE ASSESSMENT
         # -----------------------------------------------------
-        "quantitative_assessment": (
-            quantitative_assessment
-        ),
-
+        "quantitative_assessment": (quantitative_assessment),
         # -----------------------------------------------------
         # OBSERVABLE EVIDENCE
         # -----------------------------------------------------
@@ -897,7 +810,6 @@ def _build_scenario(
             "key_indicators": [],
             "supporting_signals": [],
         },
-
         # -----------------------------------------------------
         # EXTENSIONS
         # -----------------------------------------------------
@@ -910,6 +822,7 @@ def _build_scenario(
 # =============================================================
 # MAIN SCENARIO GENERATION
 # =============================================================
+
 
 def generate_scenario() -> dict[str, Any] | None:
     """
@@ -966,12 +879,9 @@ def generate_scenario() -> dict[str, Any] | None:
         scenario_id,
     )
 
-    if (
-        not isinstance(scenario_code, str)
-        or not re.fullmatch(
-            r"[A-Z0-9][A-Z0-9-]{0,49}",
-            scenario_code,
-        )
+    if not isinstance(scenario_code, str) or not re.fullmatch(
+        r"[A-Z0-9][A-Z0-9-]{0,49}",
+        scenario_code,
     ):
         raise ScenarioGenerationError(
             "scenario_code_generation",
@@ -987,10 +897,7 @@ def generate_scenario() -> dict[str, Any] | None:
         scenario_id,
     )
 
-    if (
-        not isinstance(title, str)
-        or not 3 <= len(title) <= 150
-    ):
+    if not isinstance(title, str) or not 3 <= len(title) <= 150:
         raise ScenarioGenerationError(
             "title_generation",
             "Invalid scenario title.",
@@ -1036,10 +943,7 @@ def generate_scenario() -> dict[str, Any] | None:
             str(narrative),
         )
 
-    if (
-        not isinstance(narrative, str)
-        or len(narrative.strip()) < 50
-    ):
+    if not isinstance(narrative, str) or len(narrative.strip()) < 50:
         log.warning(
             "scenario.narrative_generation.rejected",
             scenario_id=scenario_id,
@@ -1067,11 +971,30 @@ def generate_scenario() -> dict[str, Any] | None:
 
     if not consistent:
         log.warning(
-            "scenario.consistency_check.rejected",
+            "scenario.consistency_check.retrying",
             scenario_id=scenario_id,
             failures=failures,
         )
-        return None
+        retry_ok, retry_narr, retry_model = _run_stage(
+            "narrative_generation_retry",
+            lambda: generate_narrative(
+                title=title,
+                params=params,
+                timeline=timeline_phases,
+            ),
+            scenario_id,
+        )
+        if retry_ok and isinstance(retry_narr, str) and len(retry_narr.strip()) >= 50:
+            narrative = retry_narr
+            model_used = retry_model or model_used
+            consistent, failures = checker.check(narrative)
+        if not consistent:
+            log.warning(
+                "scenario.consistency_check.rejected",
+                scenario_id=scenario_id,
+                failures=failures,
+            )
+            return None
 
     # =========================================================
     # 8. TIMELINE CONVERSION
@@ -1109,13 +1032,12 @@ def generate_scenario() -> dict[str, Any] | None:
     )
 
     if not valid:
-        scenario["metadata"]["provenance"]["validation"].update({
-            "status": "failed",
-            "errors": [
-                str(error)
-                for error in errors
-            ],
-        })
+        scenario["metadata"]["provenance"]["validation"].update(
+            {
+                "status": "failed",
+                "errors": [str(error) for error in errors],
+            }
+        )
 
         log.warning(
             "scenario.schema_validation.rejected",
@@ -1127,10 +1049,12 @@ def generate_scenario() -> dict[str, Any] | None:
     # =========================================================
     # 11. RECORD VALIDATION SUCCESS
     # =========================================================
-    scenario["metadata"]["provenance"]["validation"].update({
-        "status": "passed",
-        "validated_at": _utc_now(),
-    })
+    scenario["metadata"]["provenance"]["validation"].update(
+        {
+            "status": "passed",
+            "validated_at": _utc_now(),
+        }
+    )
 
     # =========================================================
     # 12. PERSISTENCE
@@ -1183,9 +1107,7 @@ if __name__ == "__main__":
             )
             print(
                 "Timeline phases:",
-                len(
-                    result["scenario_content"]["timeline"]["phases"]
-                ),
+                len(result["scenario_content"]["timeline"]["phases"]),
             )
             print("\nScenario saved successfully.")
         else:
@@ -1196,7 +1118,5 @@ if __name__ == "__main__":
             stage=exc.stage,
             error=str(exc),
         )
-        print(
-            f"\nGeneration failed at stage: {exc.stage}"
-        )
+        print(f"\nGeneration failed at stage: {exc.stage}")
         print(str(exc))

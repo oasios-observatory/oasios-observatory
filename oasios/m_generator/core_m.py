@@ -6,11 +6,13 @@ import os
 from datetime import datetime, timezone
 
 from oasios.m_generator.ollama_m import generate_multi_asi_narrative
-from oasios.m_generator.database_m import save_multi_asi_scenario
+from oasios.m_generator.storage_m import save_multi_asi_briefing
 
 
 def get_db_path():
-    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    base_dir = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
     return os.path.join(base_dir, "data", "asi_scenarios.db")
 
 
@@ -22,7 +24,10 @@ def fetch_asi_scenarios(num_asis=3):
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("SELECT id, title, scenario_json FROM scenarios ORDER BY RANDOM() LIMIT ?", (num_asis,))
+    cursor.execute(
+        "SELECT id, title, scenario_json FROM scenarios ORDER BY RANDOM() LIMIT ?",
+        (num_asis,),
+    )
     rows = cursor.fetchall()
 
     if not rows:
@@ -42,19 +47,29 @@ def fetch_asi_scenarios(num_asis=3):
         core = {
             "origin": scenario_data.get("origin", {}),
             "architecture": scenario_data.get("architecture", {}),
-            "oversight_structure": scenario_data.get("impact_and_control", {}).get("oversight_structure", "unknown"),
-            "agency_level": scenario_data.get("core_capabilities", {}).get("agency_level"),
-            "autonomy_degree": scenario_data.get("core_capabilities", {}).get("autonomy_degree"),
-            "alignment_score": scenario_data.get("core_capabilities", {}).get("alignment_score"),
+            "oversight_structure": scenario_data.get("impact_and_control", {}).get(
+                "oversight_structure", "unknown"
+            ),
+            "agency_level": scenario_data.get("core_capabilities", {}).get(
+                "agency_level"
+            ),
+            "autonomy_degree": scenario_data.get("core_capabilities", {}).get(
+                "autonomy_degree"
+            ),
+            "alignment_score": scenario_data.get("core_capabilities", {}).get(
+                "alignment_score"
+            ),
             "goal": scenario_data.get("goals_and_behavior", {}).get("stated_goal"),
         }
 
-        asis.append({
-            "id": asi_id,
-            "scenario_id": scenario_id,
-            "title": title,
-            "core_parameters": core
-        })
+        asis.append(
+            {
+                "id": asi_id,
+                "scenario_id": scenario_id,
+                "title": title,
+                "core_parameters": core,
+            }
+        )
 
     conn.close()
 
@@ -80,7 +95,7 @@ def create_multi_asi_scenario(num_asis=3):
             "last_updated": timestamp,
             "version": 1,
             "source": "multi_asi_v3",
-            "type": "composed"
+            "type": "composed",
         },
         "asis": asis,
         "scenario_content": {
@@ -89,16 +104,16 @@ def create_multi_asi_scenario(num_asis=3):
             "timeline": {
                 "phase_1": {
                     "years": "1970–2100",
-                    "description": "Interaction phase between ASIs"
+                    "description": "Interaction phase between ASIs",
                 }
-            }
+            },
         },
         "observations": {
             "cooperation_level": "uncertain",
             "conflict_potential": "moderate",
-            "intervention_requirements": "TBD"
-        }
+            "intervention_requirements": "TBD",
+        },
     }
 
-    save_multi_asi_scenario(scenario)
+    save_multi_asi_briefing(scenario)
     print(f"Multi-ASI scenario '{overall_title}' saved.")

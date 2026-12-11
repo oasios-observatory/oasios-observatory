@@ -49,9 +49,11 @@ st.caption("ASI Scenario Database Explorer")
 DB_PATH = Path(settings.db_path)
 
 GENERATION_METHOD_LABELS = {
+    "speculative": "Speculative (Legacy)",
     "speculative_mini_v1_1.txt": "Speculative",
     "evidence_based": "Evidence-based",
     "genetic_algorithm": "Genetic Algorithm",
+    "multi_asi": "Multi-ASI",
 }
 
 LATEST_SCENARIOS_LIMIT = 10
@@ -62,14 +64,11 @@ LATEST_SCENARIOS_LIMIT = 10
 CATEGORICAL_PARAMETERS = {
     "Initial Origin": ("origin", "initial_origin"),
     "Development Dynamics": ("origin", "development_dynamics"),
-
     "Architecture": ("architecture", "type"),
     "Deployment Topology": ("architecture", "deployment_topology"),
-
     "Substrate": ("substrate", "type"),
     "Deployment Medium": ("substrate", "deployment_medium"),
     "Substrate Resilience": ("substrate", "resilience"),
-
     "Oversight Type": ("oversight_structure", "type"),
     "Oversight Effectiveness": (
         "oversight_structure",
@@ -79,10 +78,8 @@ CATEGORICAL_PARAMETERS = {
         "oversight_structure",
         "control_surface",
     ),
-
     "Stated Goal": ("goals_and_behavior", "stated_goal"),
     "Goal Stability": ("goals_and_behavior", "goal_stability"),
-
     "Deployment Strategy": (
         "impact_and_control",
         "deployment_strategy",
@@ -105,6 +102,7 @@ NUMERIC_PARAMETERS = {
 # DATABASE
 # ============================================================
 
+
 @st.cache_data(ttl=10, show_spinner=False)
 def load_database_data():
     """Load scenario records from the configured OASIOS database."""
@@ -118,9 +116,7 @@ def load_database_data():
     scenarios = []
 
     try:
-        with closing(
-            sqlite3.connect(str(DB_PATH), timeout=30)
-        ) as conn:
+        with closing(sqlite3.connect(str(DB_PATH), timeout=30)) as conn:
 
             conn.row_factory = sqlite3.Row
 
@@ -140,15 +136,12 @@ def load_database_data():
                     record = dict(row)
 
                     method = record.get("generation_method", "")
-                    category = GENERATION_METHOD_LABELS.get(
-                        method, method or "Unknown"
-                    )
+                    category = GENERATION_METHOD_LABELS.get(method, method or "Unknown")
 
                     scenario_id = record.get("id")
 
-                    raw_data = (
-                        record.get("scenario_json")
-                        or record.get("scenario_data")
+                    raw_data = record.get("scenario_json") or record.get(
+                        "scenario_data"
                     )
 
                     try:
@@ -166,28 +159,27 @@ def load_database_data():
 
                     except (json.JSONDecodeError, TypeError) as exc:
 
-                        st.warning(
-                            f"Could not parse scenario "
-                            f"{scenario_id}: {exc}"
-                        )
+                        st.warning(f"Could not parse scenario " f"{scenario_id}: {exc}")
 
                         data = {}
 
-                    scenarios.append({
-                        "id": scenario_id,
-                        "title": (
-                            record.get("title")
-                            or data.get("title")
-                            or f"Scenario {scenario_id}"
-                        ),
-                        "category": category,
-                        "created_at": record.get("created_at"),
-                        "model_used": record.get("model_used"),
-                        "data": data,
-                        "legacy_params": record.get("params"),
-                        "legacy_narrative": record.get("narrative"),
-                        "legacy_timeline": record.get("timeline"),
-                    })
+                    scenarios.append(
+                        {
+                            "id": scenario_id,
+                            "title": (
+                                record.get("title")
+                                or data.get("title")
+                                or f"Scenario {scenario_id}"
+                            ),
+                            "category": category,
+                            "created_at": record.get("created_at"),
+                            "model_used": record.get("model_used"),
+                            "data": data,
+                            "legacy_params": record.get("params"),
+                            "legacy_narrative": record.get("narrative"),
+                            "legacy_timeline": record.get("timeline"),
+                        }
+                    )
 
         # Sort scenarios from newest to oldest.
         scenarios.sort(
@@ -214,6 +206,7 @@ def load_database_data():
 # ============================================================
 # DATA EXTRACTION
 # ============================================================
+
 
 def get_nested_value(
     data: dict,
@@ -262,10 +255,7 @@ def get_narrative(scenario: dict) -> str:
         if narrative:
             return str(narrative)
 
-    return (
-        scenario.get("legacy_narrative")
-        or "No narrative available."
-    )
+    return scenario.get("legacy_narrative") or "No narrative available."
 
 
 def get_timeline(scenario: dict) -> list:
@@ -316,9 +306,7 @@ def format_value(value: Any) -> str:
     """Format parameter values for display."""
 
     if isinstance(value, (list, tuple, set)):
-        return ", ".join(
-            str(item) for item in value
-        ) or "None"
+        return ", ".join(str(item) for item in value) or "None"
 
     if isinstance(value, dict):
         return json.dumps(
@@ -335,6 +323,7 @@ def format_value(value: Any) -> str:
 # ============================================================
 # STATISTICS
 # ============================================================
+
 
 def calculate_statistics(scenarios: list) -> dict:
     """Calculate database statistics."""
@@ -376,11 +365,7 @@ def calculate_statistics(scenarios: list) -> dict:
 
             if isinstance(value, (list, tuple, set)):
 
-                values.extend(
-                    str(item)
-                    for item in value
-                    if item is not None
-                )
+                values.extend(str(item) for item in value if item is not None)
 
             else:
                 values.append(str(value))
@@ -401,10 +386,7 @@ def calculate_statistics(scenarios: list) -> dict:
                 parameter,
             )
 
-            if (
-                isinstance(value, (int, float))
-                and not isinstance(value, bool)
-            ):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
 
                 values.append(float(value))
 
@@ -416,6 +398,7 @@ def calculate_statistics(scenarios: list) -> dict:
 # ============================================================
 # SCENARIO PARAMETERS
 # ============================================================
+
 
 def render_scenario_parameters(scenario: dict):
     """Render expandable scenario parameters."""
@@ -432,10 +415,12 @@ def render_scenario_parameters(scenario: dict):
 
         if value is not None:
 
-            parameter_rows.append({
-                "Parameter": label,
-                "Value": format_value(value),
-            })
+            parameter_rows.append(
+                {
+                    "Parameter": label,
+                    "Value": format_value(value),
+                }
+            )
 
     for label, (section, parameter) in NUMERIC_PARAMETERS.items():
 
@@ -447,10 +432,12 @@ def render_scenario_parameters(scenario: dict):
 
         if value is not None:
 
-            parameter_rows.append({
-                "Parameter": label,
-                "Value": format_value(value),
-            })
+            parameter_rows.append(
+                {
+                    "Parameter": label,
+                    "Value": format_value(value),
+                }
+            )
 
     with st.expander("⚙️ Scenario Parameters", expanded=False):
 
@@ -458,7 +445,7 @@ def render_scenario_parameters(scenario: dict):
 
             st.dataframe(
                 pd.DataFrame(parameter_rows),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -474,12 +461,11 @@ def render_scenario_parameters(scenario: dict):
 # LATEST SCENARIOS
 # ============================================================
 
+
 def render_scenario(scenario: dict):
     """Render an individual scenario."""
 
-    st.subheader(
-        f"📊 {scenario['title']}"
-    )
+    st.subheader(f"📊 {scenario['title']}")
 
     col1, col2, col3 = st.columns(3)
 
@@ -496,13 +482,9 @@ def render_scenario(scenario: dict):
     with col3:
 
         st.caption("Creation Date")
-        st.write(
-            scenario["created_at"] or "Unknown"
-        )
+        st.write(scenario["created_at"] or "Unknown")
 
-    st.caption(
-        f"Model: {scenario['model_used'] or 'Unknown'}"
-    )
+    st.caption(f"Model: {scenario['model_used'] or 'Unknown'}")
 
     st.markdown("---")
 
@@ -510,9 +492,7 @@ def render_scenario(scenario: dict):
 
     st.markdown("#### 📖 Full Narrative")
 
-    st.markdown(
-        get_narrative(scenario)
-    )
+    st.markdown(get_narrative(scenario))
 
     # Timeline.
 
@@ -526,7 +506,7 @@ def render_scenario(scenario: dict):
 
             st.dataframe(
                 pd.DataFrame(timeline),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -581,9 +561,7 @@ def render_latest_scenarios(scenarios: list):
 
         return
 
-    st.caption(
-        f"Showing {len(latest)} most recently generated scenarios."
-    )
+    st.caption(f"Showing {len(latest)} most recently generated scenarios.")
 
     for index, scenario in enumerate(latest, start=1):
 
@@ -600,6 +578,7 @@ def render_latest_scenarios(scenarios: list):
 # ============================================================
 # STATISTICS VIEW
 # ============================================================
+
 
 def render_statistics(scenarios: list):
     """Display database statistics."""
@@ -641,26 +620,19 @@ def render_statistics(scenarios: list):
 
     for label, values in stats["numeric"].items():
 
-        numeric_rows.append({
-            "Parameter": label,
-            "Average": (
-                round(sum(values) / len(values), 3)
-                if values else "N/A"
-            ),
-            "Minimum": (
-                round(min(values), 3)
-                if values else "N/A"
-            ),
-            "Maximum": (
-                round(max(values), 3)
-                if values else "N/A"
-            ),
-            "Samples": len(values),
-        })
+        numeric_rows.append(
+            {
+                "Parameter": label,
+                "Average": (round(sum(values) / len(values), 3) if values else "N/A"),
+                "Minimum": (round(min(values), 3) if values else "N/A"),
+                "Maximum": (round(max(values), 3) if values else "N/A"),
+                "Samples": len(values),
+            }
+        )
 
     st.dataframe(
         pd.DataFrame(numeric_rows),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -676,7 +648,8 @@ def render_statistics(scenarios: list):
 
         with st.expander(
             label,
-            expanded=label in (
+            expanded=label
+            in (
                 "Deployment Strategy",
                 "Architecture",
                 "Substrate",
@@ -706,16 +679,13 @@ def render_statistics(scenarios: list):
 
             st.dataframe(
                 pd.DataFrame(frequency_rows),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
             top_value, top_count = counter.most_common(1)[0]
 
-            st.success(
-                f"Most common: {top_value} "
-                f"({top_count} occurrences)"
-            )
+            st.success(f"Most common: {top_value} " f"({top_count} occurrences)")
 
     # --------------------------------------------------------
     # Database distribution
@@ -725,25 +695,26 @@ def render_statistics(scenarios: list):
 
     st.subheader("📚 Scenario Distribution")
 
-    distribution = pd.DataFrame({
-        "Category": [
-            "Speculative",
-            "Evidence-based",
-        ],
-        "Count": [
-            stats["speculative_mini_v1_1.txt"],
-            stats["evidence"],
-        ],
-    })
-
-    st.bar_chart(
-        distribution.set_index("Category")
+    distribution = pd.DataFrame(
+        {
+            "Category": [
+                "Speculative",
+                "Evidence-based",
+            ],
+            "Count": [
+                stats["speculative_mini_v1_1.txt"],
+                stats["evidence"],
+            ],
+        }
     )
+
+    st.bar_chart(distribution.set_index("Category"))
 
 
 # ============================================================
 # MAIN APPLICATION
 # ============================================================
+
 
 def main():
 
@@ -765,7 +736,7 @@ def main():
 
         if st.button(
             "🔄 Refresh Database",
-            use_container_width=True,
+            width="stretch",
         ):
 
             load_database_data.clear()
@@ -774,8 +745,7 @@ def main():
         st.markdown("---")
 
         st.caption(
-            "Explore generated scenarios and "
-            "database-wide statistical information."
+            "Explore generated scenarios and " "database-wide statistical information."
         )
 
     # --------------------------------------------------------
@@ -784,13 +754,9 @@ def main():
 
     if not DB_PATH.exists():
 
-        st.error(
-            f"Database not found: {DB_PATH}"
-        )
+        st.error(f"Database not found: {DB_PATH}")
 
-        st.info(
-            "Generate scenarios first using the OASIOS generator."
-        )
+        st.info("Generate scenarios first using the OASIOS generator.")
 
         st.stop()
 
@@ -804,9 +770,7 @@ def main():
 
     if result["error"]:
 
-        st.error(
-            f"Database error: {result['error']}"
-        )
+        st.error(f"Database error: {result['error']}")
 
         st.stop()
 
@@ -814,9 +778,7 @@ def main():
 
     if not scenarios:
 
-        st.warning(
-            "The database exists, but no scenarios were found."
-        )
+        st.warning("The database exists, but no scenarios were found.")
 
         st.stop()
 
@@ -824,10 +786,12 @@ def main():
     # Navigation
     # --------------------------------------------------------
 
-    tab_latest, tab_statistics = st.tabs([
-        "🕒 Latest 10 Scenarios",
-        "📈 Database Statistics",
-    ])
+    tab_latest, tab_statistics = st.tabs(
+        [
+            "🕒 Latest 10 Scenarios",
+            "📈 Database Statistics",
+        ]
+    )
 
     with tab_latest:
 

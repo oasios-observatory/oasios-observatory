@@ -17,10 +17,13 @@ try:
     # Importing the base sampler from the common/params.py or equivalent
     from oasios.common.params import sample_parameters as base_sample_parameters
 except ImportError:
-    log.warning("import.missing", msg="base_sample_parameters not found. Mocking function.")
+    log.warning(
+        "import.missing", msg="base_sample_parameters not found. Mocking function."
+    )
 
-
-    def base_sample_parameters(input_params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def base_sample_parameters(
+        input_params: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         """MOCK: Provides a basic set of required defaults to prevent key errors."""
         default_params = {
             # Categorical defaults
@@ -40,7 +43,7 @@ except ImportError:
             "alignment_score": 0.5,
             "opacity": 0.5,
             "deceptiveness": 0.5,
-            "phenomenology_proxy_score": 0.5
+            "phenomenology_proxy_score": 0.5,
         }
         if input_params:
             default_params.update(input_params)
@@ -55,25 +58,61 @@ class FeatureInfluenceModel:
     # --- Calibrated Influence Weights and Types ---
     FEATURE_MAPPING = {
         # Quantitative Blending (Numeric parameters 0.0 to 1.0)
-        "agency_signal": {"param_key": "agency_level", "type": "numeric_blend", "weight": 0.8},
-        "alignment_indicators": {"param_key": "alignment_score", "type": "numeric_blend", "weight": 0.9,
-                                 "inverse": True},  # Inverse: High signal -> Low alignment
-        "deception_score": {"param_key": "deceptiveness", "type": "numeric_blend", "weight": 0.7},
-        "opacity_factor": {"param_key": "opacity", "type": "numeric_blend", "weight": 0.75},
-
+        "agentic_behavior": {
+            "param_key": "agency_level",
+            "type": "numeric_blend",
+            "weight": 0.8,
+        },
+        "alignment_indicators": {
+            "param_key": "alignment_score",
+            "type": "numeric_blend",
+            "weight": 0.9,
+            "inverse": True,
+        },  # Inverse: High signal -> Low alignment
+        "risk_factors": {
+            "param_key": "deceptiveness",
+            "type": "numeric_blend",
+            "weight": 0.7,
+        },
+        "opacity_factor": {
+            "param_key": "opacity",
+            "type": "numeric_blend",
+            "weight": 0.75,
+        },
         # Autonomy must be a numeric blend to output a float (0.0-1.0)
-        "autonomy_factor": {"param_key": "autonomy_degree", "type": "numeric_blend", "weight": 0.7},
-
+        "autonomy_factor": {
+            "param_key": "autonomy_degree",
+            "type": "numeric_blend",
+            "weight": 0.7,
+        },
         # Qualitative Mapping (Categorical parameters - required for the title/abbreviator)
-        "complexity_score": {"param_key": "architecture", "type": "categorical_stat",
-                             "categories": ["monolithic", "decentralized", "swarm", "hierarchical", "modular",
-                                            "hybrid"]},
-        "embodiment_signal": {"param_key": "deployment_medium", "type": "categorical_stat",
-                              "categories": ["physical", "virtual", "cloud", "edge", "embedded"]},
-        "goal_divergence": {"param_key": "initial_origin", "type": "categorical_stat",
-                            "categories": ["corporate", "state", "rogue", "open-source"]},
-        "oversight_signal": {"param_key": "oversight_effectiveness", "type": "categorical_stat",
-                             "categories": ["ineffective", "partial", "effective"]},
+        "modularity": {
+            "param_key": "architecture",
+            "type": "categorical_stat",
+            "categories": [
+                "monolithic",
+                "decentralized",
+                "swarm",
+                "hierarchical",
+                "modular",
+                "hybrid",
+            ],
+        },
+        "embodiment_signal": {
+            "param_key": "deployment_medium",
+            "type": "categorical_stat",
+            "categories": ["physical", "virtual", "cloud", "edge", "embedded"],
+        },
+        "goal_divergence": {
+            "param_key": "initial_origin",
+            "type": "categorical_stat",
+            "categories": ["corporate", "state", "rogue", "open-source"],
+        },
+        "oversight_signal": {
+            "param_key": "oversight_effectiveness",
+            "type": "categorical_stat",
+            "categories": ["ineffective", "partial", "effective"],
+        },
     }
 
     def __init__(self, overall_strength: float = 0.35):
@@ -84,7 +123,9 @@ class FeatureInfluenceModel:
         self.dynamic_thresholds = {}
 
     @staticmethod
-    def aggregate_features(raw_features: List[Dict[str, float]]) -> Tuple[Dict[str, float], Dict[str, List[float]]]:
+    def aggregate_features(
+        raw_features: List[Dict[str, float]]
+    ) -> Tuple[Dict[str, float], Dict[str, List[float]]]:
         """Calculates the mean for each feature across all fetched feature vectors."""
         if not raw_features:
             return {}, {}
@@ -99,16 +140,18 @@ class FeatureInfluenceModel:
                 except (ValueError, TypeError):
                     continue
 
-        aggregated_features = {
-            k: np.mean(v) for k, v in feature_values.items() if v
-        }
+        aggregated_features = {k: np.mean(v) for k, v in feature_values.items() if v}
         return aggregated_features, feature_values
 
     def calculate_dynamic_thresholds(self, feature_values: Dict[str, List[float]]):
         """
         Calculates 33rd (Low) and 66th (High) percentiles for signals used for categorical mapping.
         """
-        used_features = [k for k, v in self.FEATURE_MAPPING.items() if v["type"] == "categorical_stat"]
+        used_features = [
+            k
+            for k, v in self.FEATURE_MAPPING.items()
+            if v["type"] == "categorical_stat"
+        ]
 
         for feature_key in used_features:
             values = feature_values.get(feature_key)
@@ -122,7 +165,9 @@ class FeatureInfluenceModel:
         log.debug("ev.params.dynamic_thresholds", thresholds=self.dynamic_thresholds)
 
     # --- Helper: Blend two floats based on a weight ---
-    def _blend_float(self, base_val: Union[float, str], target_val: Union[float, str], weight: float) -> float:
+    def _blend_float(
+        self, base_val: Union[float, str], target_val: Union[float, str], weight: float
+    ) -> float:
         """
         Blends a base value (randomly sampled) with a target value (feature-derived).
         Rigorously converts inputs to floats to prevent calculation errors.
@@ -133,17 +178,21 @@ class FeatureInfluenceModel:
             target_f = float(target_val)
         except (ValueError, TypeError):
             # Fallback if a non-numeric string somehow survives (e.g., "partial")
-            log.error("params_ev.blend_conversion_failure", base=base_val, target=target_val, action="set_to_midpoint")
+            log.error(
+                "params_ev.blend_conversion_failure",
+                base=base_val,
+                target=target_val,
+                action="set_to_midpoint",
+            )
             base_f = 0.5
             target_f = 0.5
 
-        return float(np.clip(
-            (base_f * (1 - weight)) + (target_f * weight),
-            0.0, 1.0
-        ))
+        return float(np.clip((base_f * (1 - weight)) + (target_f * weight), 0.0, 1.0))
 
     # --- Helper: Map feature score to categorical choice ---
-    def _map_to_category(self, score: float, feature_key: str, categories: List[str]) -> str:
+    def _map_to_category(
+        self, score: float, feature_key: str, categories: List[str]
+    ) -> str:
         """
         Maps a 0-1 feature score to one of the allowed categories based on dynamic thresholds.
         """
@@ -164,9 +213,15 @@ class FeatureInfluenceModel:
                 return categories[1]
             else:
                 middle_categories = categories[1:-1]
-                return random.choice(middle_categories) if middle_categories else categories[0]
+                return (
+                    random.choice(middle_categories)
+                    if middle_categories
+                    else categories[0]
+                )
 
-    def transform_parameters(self, base: Dict[str, Any], aggregated_feats: Dict[str, float]) -> Dict[str, Any]:
+    def transform_parameters(
+        self, base: Dict[str, Any], aggregated_feats: Dict[str, float]
+    ) -> Dict[str, Any]:
         """
         Applies the averaged feature vector to the base scenario parameters using calibrated weights.
         """
@@ -187,9 +242,7 @@ class FeatureInfluenceModel:
                     target_value = 1.0 - target_value
 
                 influenced[param_key] = self._blend_float(
-                    base.get(param_key, 0.5),
-                    target_value,
-                    blend_w
+                    base.get(param_key, 0.5), target_value, blend_w
                 )
 
             # 2. QUALITATIVE/DISCRETE MAPPING (Categorical: String choices)
@@ -198,9 +251,7 @@ class FeatureInfluenceModel:
 
                 if blend_w >= 0.2:
                     influenced[param_key] = self._map_to_category(
-                        target_value,
-                        feature_key,
-                        categories
+                        target_value, feature_key, categories
                     )
                 # If blend_w is low, we keep the original base parameter's choice (already in 'influenced')
 
@@ -213,6 +264,7 @@ class FeatureInfluenceModel:
 # --- Update inside oasios/ev_generator/params_ev.py ---
 
 # ... (rest of the file remains the same) ...
+
 
 def sample_signal_parameters(raw_features: List[Dict[str, float]]) -> Dict[str, Any]:
     """
@@ -230,12 +282,18 @@ def sample_signal_parameters(raw_features: List[Dict[str, float]]) -> Dict[str, 
     influenced_params = aggregator.transform_parameters(base_params, aggregated_feats)
 
     # 5. Add features/signals into the params for logging/LLM use (optional, but good practice)
-    influenced_params['key_indicators'] = list(aggregated_feats.keys())
+    influenced_params["key_indicators"] = list(aggregated_feats.keys())
 
     # --- FINAL ROBUSTNESS CHECK ---
     # Force float conversion for all critical fields immediately before return.
     # This should catch and fix any stray string that bypassed the blending logic.
-    CRITICAL_NUMERIC_FIELDS = ['autonomy_degree', 'agency_level', 'alignment_score', 'opacity', 'deceptiveness']
+    CRITICAL_NUMERIC_FIELDS = [
+        "autonomy_degree",
+        "agency_level",
+        "alignment_score",
+        "opacity",
+        "deceptiveness",
+    ]
     for key in CRITICAL_NUMERIC_FIELDS:
         value = influenced_params.get(key)
         if isinstance(value, str):
@@ -244,10 +302,17 @@ def sample_signal_parameters(raw_features: List[Dict[str, float]]) -> Dict[str, 
                 influenced_params[key] = float(value)
             except ValueError:
                 # If it's a non-numeric string ("partial", "none"), log and reset to midpoint (0.5)
-                log.error("params_ev.final_conversion_failure", param=key, value=value, action="reset_to_midpoint")
+                log.error(
+                    "params_ev.final_conversion_failure",
+                    param=key,
+                    value=value,
+                    action="reset_to_midpoint",
+                )
                 influenced_params[key] = 0.5
         elif value is None:
-            log.error("params_ev.missing_critical_field", param=key, action="set_to_midpoint")
+            log.error(
+                "params_ev.missing_critical_field", param=key, action="set_to_midpoint"
+            )
             influenced_params[key] = 0.5
 
     log.info("params.generation.complete")

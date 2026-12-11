@@ -131,7 +131,7 @@ COMMON_PREFIX_WORDS = {
 }
 
 AVAILABLE_MODELS = [
-    ("qwen3:4b", LLM_TIMEOUT),
+    ("gemma3:4b", LLM_TIMEOUT),
     ("llama3:8b", LLM_TIMEOUT),
     ("llama3:latest", LLM_TIMEOUT),
     ("gemma:latest", LLM_TIMEOUT),

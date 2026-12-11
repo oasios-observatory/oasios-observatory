@@ -244,8 +244,19 @@ def generate_ev_scenario(
     checker = NarrativeChecker(params=params, timeline=timeline_phases)
     consistent, failures = checker.check(narrative)
     if not consistent:
-        log.warning("consistency.failed", failures=failures)
-        return None
+        log.warning("consistency.retrying", failures=failures)
+        retry_ok, retry_narr, retry_model = generate_narrative(
+            title=title,
+            params=params,
+            timeline=timeline_phases,
+        )
+        if retry_ok and retry_narr:
+            narrative = retry_narr
+            model_used = retry_model or model_used
+            consistent, failures = checker.check(narrative)
+        if not consistent:
+            log.warning("consistency.failed", failures=failures)
+            return None
 
     emergence_prob = calculate_emergence_probability(params)
     used_signals = (
@@ -265,11 +276,23 @@ def generate_ev_scenario(
     if end_years:
         probability_horizon["end_year"] = max(end_years)
 
-    deployment_env = (
+    raw_dep = (
         params.get("deployment_environment")
         or params.get("deployment_medium")
         or "cloud"
     )
+    _dep_map = {
+        "physical": "embedded",
+        "virtual": "cloud",
+        "on-premises": "on_premises",
+        "on_premises": "on_premises",
+        "cloud": "cloud",
+        "edge": "edge",
+        "embedded": "embedded",
+        "hybrid": "hybrid",
+        "unknown": "unknown",
+    }
+    deployment_env = _dep_map.get(str(raw_dep).strip().lower(), "cloud")
     oversight_type = params.get("oversight_type", "none")
 
     scenario: Dict[str, Any] = {
