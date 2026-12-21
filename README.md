@@ -51,25 +51,7 @@ OASIOS is developed through multiple complementary software implementations and 
 
 Repository
 
-Research and Development Role
-
-OASIOS-2027-gAIs
-
-Primary TypeScript-based Observatory
-
-oasios-2027
-
-Independent Python implementation
-
-[oasios-observatory](https://github.com/oasios-observatory/oasios-observatory)
-
-Research, ontology, and conceptual development
-
-oasios-generator
-
-Experimental ASI scenario-generation engine
-
-These implementations belong to the broader OASIOS research initiative but are developed independently. They may differ in architecture, functionality, methodology, and development priorities.
+[OASIOS-2027-aAIs](https://github.com/oasios-observatory/OASIOS-2027-gAIs)
 
 ----------
 
