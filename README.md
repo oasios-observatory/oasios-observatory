@@ -78,5 +78,5 @@ An ongoing research and software development initiative dedicated to the systema
 
 ----------
 
-**Author:** Mikhail Bukhtoyarov  
+**Research Founder:** Mikhail Bukhtoyarov  
 **License:** MIT (individual repositories may have their own licensing terms).
